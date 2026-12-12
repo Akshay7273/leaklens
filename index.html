@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>LeakLens — India's PII &amp; secret firewall, in your browser</title>
+<meta name="description" content="Find Indian PII (Aadhaar, PAN, GSTIN, UPI, cards) and leaked API secrets with real checksum validation. 100% local — nothing leaves your browser.">
+<style>
+  :root {
+    --bg: #070b11;
+    --bg2: #0b111a;
+    --panel: #0f1621;
+    --panel2: #131c29;
+    --line: #1d2938;
+    --line2: #27374b;
+    --text: #dce6f2;
+    --muted: #7d8da1;
+    --dim: #55647a;
+    --accent: #34d3c8;
+    --accent2: #8b7cf6;
+    --critical: #ff5d6c;
+    --high: #ffa657;
+    --medium: #e7c548;
+    --low: #7ee787;
+    --ok: #3fd68c;
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--mono); font-size: 14px; line-height: 1.55;
+    background-image:
+      radial-gradient(900px 420px at 85% -10%, rgba(52,211,200,.07), transparent 60%),
+      radial-gradient(700px 380px at -10% 0%, rgba(139,124,246,.08), transparent 60%),
+      linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
+    background-size: auto, auto, 34px 34px, 34px 34px;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px 48px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+
+  /* ── header ── */
+  header { display:flex; align-items:center; gap:14px; padding:18px 0 6px; flex-wrap:wrap; }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo-mark { width:34px; height:34px; border-radius:9px; flex:0 0 auto;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    display:grid; place-items:center; box-shadow: 0 0 22px rgba(52,211,200,.35); }
+  .logo-name { font-size:19px; font-weight:700; letter-spacing:.5px; }
+  .logo-name b { color: var(--accent); font-weight:700; }
+  .lang-switch { margin-left:auto; display:flex; border:1px solid var(--line2); border-radius:9px; overflow:hidden; }
+  .lang-switch button { background:transparent; color:var(--muted); border:0; padding:7px 14px; font:600 12px var(--mono); cursor:pointer; letter-spacing:.5px; }
+  .lang-switch button[aria-pressed="true"] { background: var(--panel2); color: var(--accent); }
+  .lang-switch button:hover { color: var(--text); }
+
+  /* ── hero ── */
+  .hero { padding: 30px 0 14px; }
+  .hero h1 { font-size: clamp(21px, 4vw, 32px); line-height: 1.22; margin: 0 0 12px; max-width: 860px; font-weight: 800; letter-spacing: -.4px; }
+  .hero h1 .glow { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.sub { color: var(--muted); max-width: 820px; margin: 0 0 18px; font-size: 14.5px; }
+  .badges { display:flex; gap:10px; flex-wrap:wrap; }
+  .badge { display:inline-flex; align-items:center; gap:7px; background: rgba(63,214,140,.09); border:1px solid rgba(63,214,140,.35); color:#8ef0bd; font-size:12px; font-weight:600; padding:6px 12px; border-radius:999px; letter-spacing:.3px; }
+  .badge.alt { background: rgba(139,124,246,.09); border-color: rgba(139,124,246,.4); color:#c4bcff; }
+
+  /* ── panels ── */
+  .panel { background: var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .panel-head { display:flex; align-items:center; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); background: var(--panel2); font-weight:700; font-size:12.5px; letter-spacing:.8px; text-transform:uppercase; color:#9fb2c8; flex-wrap:wrap; }
+  .panel-head .dot { width:8px; height:8px; border-radius:50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .panel-head .spacer { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .panel-body { padding:14px 16px; }
+
+  .workspace { display:grid; grid-template-columns: 1.22fr 1fr; gap:16px; margin-top:22px; align-items:start; }
+  @media (max-width: 940px) { .workspace { grid-template-columns: 1fr; } }
+
+  /* buttons */
+  .btn { display:inline-flex; align-items:center; gap:7px; background: var(--panel2); color: var(--text); border:1px solid var(--line2); border-radius:9px; padding:8px 14px; font:600 12.5px var(--mono); cursor:pointer; transition: border-color .15s, background .15s, transform .1s; }
+  .btn:hover { border-color: var(--accent); background:#16212f; }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible, .lang-switch button:focus-visible, .finding:focus-visible, .mode-pill:focus-visible, .tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .btn.primary { background: linear-gradient(135deg, rgba(52,211,200,.16), rgba(139,124,246,.16)); border-color: rgba(52,211,200,.5); color: var(--accent); }
+  .btn.primary:hover { background: linear-gradient(135deg, rgba(52,211,200,.26), rgba(139,124,246,.26)); }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+
+  /* editor */
+  .editor-zone { position: relative; }
+  .editor-zone.dragover::after { content:"⬇ drop to scan"; position:absolute; inset:0; display:grid; place-items:center; background:rgba(52,211,200,.08); border:2px dashed var(--accent); border-radius:10px; color:var(--accent); font-weight:700; z-index:5; pointer-events:none; }
+  textarea#editor { width:100%; min-height:250px; background: var(--bg2); color: var(--text); border:1px solid var(--line2); border-radius:10px; padding:12px 14px; font: 12.5px/1.55 var(--mono); resize:vertical; }
+  textarea#editor:focus { outline:none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(52,211,200,.15); }
+  .drop-hint { color: var(--dim); font-size:11.5px; margin-top:8px; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  .stats { color:var(--dim); font-size:11.5px; margin-left:auto; display:flex; gap:12px; flex-wrap:wrap; }
+  .stats b { color: var(--muted); font-weight:600; }
+
+  /* highlight view */
+  .hl-view { background: var(--bg2); border:1px solid var(--line2); border-radius:10px; padding:12px 14px; max-height:230px; overflow:auto; white-space:pre-wrap; word-break:break-all; font-size:12.5px; line-height:1.6; margin-top:10px; min-height:52px; }
+  .hl-view mark { border-radius:4px; padding:1px 0; background:transparent; color:inherit; cursor:pointer; }
+  mark.sev-critical { background: rgba(255,93,108,.22); border-bottom:2px solid var(--critical); }
+  mark.sev-high { background: rgba(255,166,87,.2); border-bottom:2px solid var(--high); }
+  mark.sev-medium { background: rgba(231,197,72,.18); border-bottom:2px solid var(--medium); }
+  mark.sev-low { background: rgba(126,231,135,.16); border-bottom:2px solid var(--low); }
+  mark.sel { box-shadow: 0 0 0 2px #fff3; }
+  mark.flash { animation: flash 1.4s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+
+  /* tabs */
+  .tabs { display:flex; gap:4px; }
+  .tab { background:transparent; border:1px solid transparent; border-radius:7px; color:var(--dim); font:600 11.5px var(--mono); padding:4px 10px; cursor:pointer; letter-spacing:.5px; }
+  .tab[aria-selected="true"] { color:var(--accent); border-color:var(--line2); background:var(--bg2); }
+  .hidden { display:none !important; }
+
+  /* score */
+  .score-box { display:flex; flex-direction:column; align-items:center; gap:4px; padding:6px 0 10px; }
+  .dial { position:relative; width:140px; height:140px; }
+  .dial svg { transform: none; }
+  .dial .dial-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; }
+  .dial .score-num { font-size:34px; font-weight:800; line-height:1; letter-spacing:-1px; }
+  .dial .score-grade { font-size:12px; color:var(--muted); margin-top:4px; letter-spacing:1px; }
+  .score-verb { font-size:11.5px; color:var(--dim); text-align:center; max-width:200px; }
+  .count-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; margin-top:12px; }
+  .count-chip { display:flex; align-items:center; gap:8px; background:var(--bg2); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:12px; }
+  .count-chip .sq { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
+  .count-chip b { margin-left:auto; font-size:14px; }
+
+  /* findings */
+  .findings-flow { display:flex; flex-direction:column; gap:14px; max-height: 720px; overflow:auto; padding-right:2px; }
+  .sev-group > .sev-title { display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; margin:2px 0 8px; }
+  .sev-title .n { background:var(--bg2); border:1px solid var(--line2); border-radius:6px; padding:0 7px; font-size:11px; }
+  .sev-critical > .sev-title { color: var(--critical); } .sev-high > .sev-title { color: var(--high); }
+  .sev-medium > .sev-title { color: var(--medium); } .sev-low > .sev-title { color: var(--low); }
+  .finding { background:var(--bg2); border:1px solid var(--line); border-left:3px solid var(--dim); border-radius:10px; padding:9px 12px; margin-bottom:8px; cursor:pointer; transition: border-color .15s, background .15s; }
+  .finding:hover { background:#121b28; }
+  .finding.sel { border-color: var(--accent); background:#101d29; }
+  .finding.sev-critical { border-left-color: var(--critical); }
+  .finding.sev-high { border-left-color: var(--high); }
+  .finding.sev-medium { border-left-color: var(--medium); }
+  .finding.sev-low { border-left-color: var(--low); }
+  .f-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .f-type { font-size:10.5px; font-weight:800; letter-spacing:1.4px; color:var(--bg); border-radius:5px; padding:2px 7px; }
+  .sev-critical .f-type { background: var(--critical); color:#2b070c; }
+  .sev-high .f-type { background: var(--high); color:#2b1902; }
+  .sev-medium .f-type { background: var(--medium); color:#291f00; }
+  .sev-low .f-type { background: var(--low); color:#04240c; }
+  .f-val { font-size:12px; color:var(--text); word-break:break-all; }
+  .f-badges { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { font-size:10px; font-weight:700; border-radius:999px; padding:2px 8px; border:1px solid var(--line2); color:var(--dim); white-space:nowrap; }
+  .pill.ok { color:var(--ok); border-color:rgba(63,214,140,.5); background:rgba(63,214,140,.08); }
+  .pill.bad { color:var(--critical); border-color:rgba(255,93,108,.5); background:rgba(255,93,108,.08); }
+  .pill.conf { color:var(--accent2); border-color:rgba(139,124,246,.45); background:rgba(139,124,246,.08); }
+  .f-why { font-size:11.5px; color:var(--muted); margin-top:5px; }
+  .empty-box { text-align:center; color:var(--dim); padding:36px 12px; font-size:13px; }
+  .empty-box .big { font-size:30px; display:block; margin-bottom:8px; }
+
+  /* redaction */
+  .redact-panel { margin-top:16px; }
+  .mode-switch { display:flex; gap:6px; }
+  .mode-pill { background:var(--bg2); color:var(--muted); border:1px solid var(--line2); border-radius:8px; padding:5px 13px; font:600 12px var(--mono); cursor:pointer; }
+  .mode-pill[aria-pressed="true"] { background:rgba(52,211,200,.14); border-color:var(--accent); color:var(--accent); }
+  .redact-out { background:var(--bg2); border:1px solid var(--line2); border-radius:10px; padding:12px 14px; font-size:12.5px; line-height:1.55; white-space:pre-wrap; word-break:break-all; max-height:260px; overflow:auto; min-height:70px; margin-top:12px; }
+  .redact-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+
+  footer { margin-top:34px; border-top:1px solid var(--line); padding-top:16px; color:var(--dim); font-size:11.5px; display:flex; gap:14px; flex-wrap:wrap; }
+
+  /* toast */
+  #toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px); background:#0f2a24; border:1px solid var(--ok); color:var(--ok); padding:9px 18px; border-radius:10px; font:600 12.5px var(--mono); opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; z-index:50; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  @media (max-width: 480px) {
+    .wrap { padding: 0 12px 36px; }
+    .hero { padding: 18px 0 8px; }
+    .panel-body { padding: 11px 12px; }
+    textarea#editor { min-height: 190px; }
+    .dial { width: 118px; height: 118px; }
+    .dial .score-num { font-size:28px; }
+    .count-grid { grid-template-columns: 1fr; }
+    .f-badges { margin-left: 0; }
+    .stats { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <span class="logo-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#07110f" stroke-width="2.4" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="6.5"></circle>
+          <line x1="15.4" y1="15.4" x2="20.5" y2="20.5"></line>
+          <line x1="7.2" y1="10.5" x2="13.8" y2="10.5"></line>
+        </svg>
+      </span>
+      <span class="logo-name">Leak<b>Lens</b></span>
+    </div>
+    <nav class="lang-switch" aria-label="Language">
+      <button id="langEn" aria-pressed="true">EN</button>
+      <button id="langHi" aria-pressed="false">हिंदी</button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1 data-i18n="heroTitle">Find Indian PII &amp; leaked secrets <span class="glow">before you paste, push or ship.</span></h1>
+    <p class="sub" data-i18n="heroSub">Paste a .env, JSON, log, code or chat export. LeakLens detects Aadhaar, PAN, GSTIN, UPI VPA, cards and API secrets — validates them with real checksums (Verhoeff, Luhn, mod-36), explains every hit, and redacts them instantly.</p>
+    <div class="badges">
+      <span class="badge" data-i18n="badgeLocal">🔒 100% local — nothing leaves your browser</span>
+      <span class="badge alt" data-i18n="badgeDpdp">🛡 DPDP Act 2023 aware — minimise before you share</span>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <!-- ══ editor ══ -->
+    <section class="panel" id="editorPanel" aria-label="Input panel">
+      <div class="panel-head">
+        <span class="dot" aria-hidden="true"></span>
+        <span data-i18n="labelEditor">Paste / drop text</span>
+        <span class="spacer">
+          <span class="tabs" role="tablist" aria-label="Editor view">
+            <button class="tab" id="tabSource" role="tab" aria-selected="true" data-i18n="tabSource">SOURCE</button>
+            <button class="tab" id="tabHighlight" role="tab" aria-selected="false" data-i18n="tabHighlight">HIGHLIGHTED</button>
+          </span>
+        </span>
+      </div>
+      <div class="panel-body">
+        <label class="sr-only" for="editor" data-i18n="editorLabel">Input text to scan</label>
+        <textarea id="editor" class="editor-zone" spellcheck="false" data-i18n-ph="editorPlaceholder" aria-label="Input text to scan"></textarea>
+        <div id="hlView" class="hl-view hidden" role="document" aria-label="Highlighted findings view" tabindex="0"></div>
+        <p class="drop-hint" data-i18n="dropHint">💡 Drag &amp; drop a file (or use Load file) — .env / .json / .log / .txt / .js — parsed 100% locally.</p>
+        <div class="toolbar">
+          <button class="btn primary" id="btnSample" data-i18n="btnSample">⚡ Load sample leak</button>
+          <button class="btn" id="btnClear" data-i18n="btnClear">Clear</button>
+          <button class="btn" id="btnFile" data-i18n="btnFile">📂 Load file</button>
+          <input type="file" id="fileInput" class="hidden" accept=".env,.txt,.json,.log,.js,.md,.csv,.yml,.yaml,.xml,.html" multiple>
+          <div class="stats" id="stats" aria-live="off">
+            <span><b id="statChars">0</b> <span data-i18n="chars">chars</span></span>
+            <span><b id="statFindings">0</b> <span data-i18n="findingsWord">findings</span></span>
+            <span><b id="statMs">0.0</b> <span data-i18n="ms">ms</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ findings + score ══ -->
+    <section class="panel" aria-label="Findings and score panel">
+      <div class="panel-head">
+        <span class="dot" style="background:var(--critical); box-shadow:0 0 8px var(--critical);" aria-hidden="true"></span>
+        <span data-i18n="findingsTitle">Findings</span>
+        <span class="spacer"><span class="pill" id="findingTotal">0</span></span>
+      </div>
+      <div class="panel-body">
+        <div class="score-box" role="status" aria-live="polite">
+          <div class="dial">
+            <svg viewBox="0 0 140 140" width="140" height="140" aria-hidden="true" id="scoreSvg">
+              <circle cx="70" cy="70" r="60" fill="none" stroke="#16202e" stroke-width="11"></circle>
+              <circle id="scoreArc" cx="70" cy="70" r="60" fill="none" stroke="#22c55e" stroke-width="11" stroke-linecap="round"
+                      stroke-dasharray="376.99" stroke-dashoffset="376.99" transform="rotate(-90 70 70)"
+                      style="transition: stroke-dashoffset .5s ease, stroke .4s;"></circle>
+            </svg>
+            <div class="dial-text">
+              <span class="score-num" id="scoreNum">100</span>
+              <span class="score-grade" id="scoreGrade">GRADE A</span>
+            </div>
+          </div>
+          <div class="score-verb" id="scoreVerb" data-i18n="scoreVerb">Safety score — 100 means clean</div>
+          <div class="count-grid" id="countGrid">
+            <div class="count-chip"><span class="sq" style="background:var(--critical)"></span><span data-i18n="sev.critical">Critical</span><b id="cntCritical">0</b></div>
+            <div class="count-chip"><span class="sq" style="background:var(--high)"></span><span data-i18n="sev.high">High</span><b id="cntHigh">0</b></div>
+            <div class="count-chip"><span class="sq" style="background:var(--medium)"></span><span data-i18n="sev.medium">Medium</span><b id="cntMedium">0</b></div>
+            <div class="count-chip"><span class="sq" style="background:var(--low)"></span><span data-i18n="sev.low">Low</span><b id="cntLow">0</b></div>
+          </div>
+        </div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:6px 0 12px;">
+        <div class="findings-flow" id="findingsFlow" aria-live="polite" aria-label="Detected findings">
+          <div class="empty-box"><span class="big" aria-hidden="true">✓</span><span data-i18n="emptyFindings">No leaks detected. Looks clean.</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ══ redaction ══ -->
+  <section class="panel redact-panel" aria-label="Redaction panel">
+    <div class="panel-head">
+      <span class="dot" style="background:var(--accent2); box-shadow:0 0 8px var(--accent2);" aria-hidden="true"></span>
+      <span data-i18n="redactTitle">Redaction studio</span>
+      <span class="spacer">
+        <span class="mode-switch" role="group" aria-label="Redaction mode">
+          <button class="mode-pill" id="modeMask" aria-pressed="true" data-i18n="modeMask">Mask</button>
+          <button class="mode-pill" id="modeToken" aria-pressed="false" data-i18n="modeToken">Token</button>
+          <button class="mode-pill" id="modeRemove" aria-pressed="false" data-i18n="modeRemove">Remove</button>
+        </span>
+      </span>
+    </div>
+    <div class="panel-body">
+      <div class="redact-out" id="redactOut" aria-live="polite" data-i18n="redactEmpty">Run a scan to generate redacted output.</div>
+      <div class="redact-actions">
+        <button class="btn primary" id="btnCopyRedacted" data-i18n="btnCopyRedacted">⧉ Copy redacted</button>
+        <button class="btn" id="btnDownload" data-i18n="btnDownload">⭳ Download safe file</button>
+        <button class="btn" id="btnShare" data-i18n="btnShare">📣 Copy share-safe report</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span data-i18n="footer">Synthetic data only · runs fully offline · zero network calls, ever.</span>
+    <span>LeakLens © 2026 · built for Rack-It-Up hackathon</span>
+  </footer>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+/* ENGINE START */
+(function () {
+'use strict';
+
+/* ══════════ checksum primitives ══════════ */
+var VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+var VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+var VI = [0,4,3,2,1,5,6,7,8,9];
+
+function verhoeffValue(digits) {
+  var c = 0, j = 0, i;
+  for (i = digits.length - 1; i >= 0; i--) {
+    c = VD[c][VP[j % 8][+digits.charAt(i)]];
+    j++;
+  }
+  return c;
+}
+function aadhaarCheckDigit(base11) { return VI[verhoeffValue(String(base11) + '0')]; }
+function isValidAadhaar(s) {
+  var d = String(s || '').replace(/[\s-]/g, '');
+  if (!/^\d{12}$/.test(d)) return false;
+  if (d.charAt(0) < '2' || d.charAt(0) > '9') return false;
+  return verhoeffValue(d) === 0;
+}
+
+function luhn(s) {
+  s = String(s || '').replace(/[\s-]/g, '');
+  if (!/^\d{2,}$/.test(s)) return false;
+  var sum = 0, alt = false, i, n;
+  for (i = s.length - 1; i >= 0; i--) {
+    n = +s.charAt(i);
+    if (alt) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+    alt = !alt;
+  }
+  return sum % 10 === 0;
+}
+function luhnCheckDigit(base15) {
+  var sum = 0, alt = true, i;
+  for (i = base15.length - 1; i >= 0; i--) {
+    var n = +base15.charAt(i);
+    if (alt) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+    alt = !alt;
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+/* ══════════ PAN / IFSC ══════════ */
+var PAN_ENTITY = { P: 'Individual (Person)', C: 'Company', H: 'Hindu Undivided Family', F: 'Firm / LLP', A: 'Association of Persons (AOP)', T: 'Trust', B: 'Body of Individuals (BOI)', L: 'Local Authority', J: 'Juridical Person', G: 'Government' };
+function isValidPAN(s) {
+  s = String(s || '').trim().toUpperCase();
+  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(s) && Object.prototype.hasOwnProperty.call(PAN_ENTITY, s.charAt(3));
+}
+function isValidIFSC(s) {
+  return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(s || '').trim().toUpperCase());
+}
+
+/* ══════════ GSTIN ══════════ */
+var GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+var GST_STATES = { '01':'Jammu & Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','19':'West Bengal','21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','26':'Dadra & Nagar Haveli','27':'Maharashtra','29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman & Nicobar','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh' };
+function gstinCheckChar(base14) {
+  var sum = 0, i, v, p;
+  for (i = 0; i < 14; i++) {
+    v = GST_CHARS.indexOf(base14.charAt(i));
+    if (v < 0) return null;
+    p = v * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(p / 36) + (p % 36);
+  }
+  return GST_CHARS.charAt((36 - (sum % 36)) % 36);
+}
+function gstinParts(s) {
+  s = String(s || '').trim().toUpperCase();
+  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s)) return null;
+  var state = s.slice(0, 2), n = parseInt(state, 10);
+  return {
+    state: state,
+    stateOk: n >= 1 && n <= 38,
+    stateName: GST_STATES[state] || null,
+    pan: s.slice(2, 12),
+    panEntity: s.charAt(5),
+    panOk: Object.prototype.hasOwnProperty.call(PAN_ENTITY, s.charAt(5)),
+    checkOk: gstinCheckChar(s.slice(0, 14)) === s.charAt(14)
+  };
+}
+function isValidGSTIN(s) {
+  var p = gstinParts(s);
+  return !!p && p.stateOk && p.panOk && p.checkOk;
+}
+
+/* ══════════ UPI / mobile / email ══════════ */
+var UPI_HANDLES = ['okhdfcbank','hdfcbank','okicici','icici','oksbi','sbi','okaxis','axisbank','okbizaxis','paytm','ybl','apl','ibl','upi','bhim','airtel','jio','jupiteraxis','indus','idfcbank','idbibank','federal','cnrb','pnb','rbl','aubank','barodapay','kbl','fbl','kvb'];
+function isValidUPI(s) {
+  s = String(s || '').trim();
+  var at = s.indexOf('@');
+  if (at < 1 || at !== s.lastIndexOf('@')) return false;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s.slice(0, at))) return false;
+  var handle = s.slice(at + 1).toLowerCase();
+  return UPI_HANDLES.indexOf(handle) !== -1;
+}
+function isValidIndianMobile(s) {
+  var t = String(s || '').replace(/[\s-]/g, '');
+  if (/^\+91\d{10}$/.test(t)) t = t.slice(3);
+  else if (/^91\d{10}$/.test(t)) t = t.slice(2);
+  else if (/^0\d{10}$/.test(t)) t = t.slice(1);
+  return /^[6-9]\d{9}$/.test(t);
+}
+
+/* ══════════ entropy ══════════ */
+function entropy(s) {
+  s = String(s || '');
+  if (!s.length) return 0;
+  var freq = {}, i;
+  for (i = 0; i < s.length; i++) freq[s.charAt(i)] = (freq[s.charAt(i)] || 0) + 1;
+  var h = 0, n = s.length, k, p;
+  for (k in freq) { p = freq[k] / n; h -= p * Math.log2(p); }
+  return h;
+}
+
+/* ══════════ detectors ══════════ */
+var GSTIN_RE = /\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/g;
+var PAN_RE = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g;
+var IFSC_RE = /\b[A-Z]{4}0[A-Z0-9]{6}\b/g;
+var UPI_RE = new RegExp('(?<![\\w.@])([A-Za-z0-9](?:[A-Za-z0-9._-]{0,30}[A-Za-z0-9])?)@(' + UPI_HANDLES.join('|') + ')(?![\\w.-])', 'gi');
+var EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}/g;
+var MOBILE_RE = /(?<![\d+])(?:(?:\+91|91|0)[\s-]?)?(?:[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})(?!\d)/g;
+var AADHAAR_RE = /(?<!\d)(?:\d{4} ?\d{4} ?\d{4}|\d{12})(?!\d)/g;
+var CARD_RE = /(?<![\w-])(?:\d[ -]?){12,18}\d(?![\w-])/g;
+var RUPAY_BINS = ['60', '65', '81', '82', '508'];
+
+/* NOTE: every known-prefix pattern starts with a lookbehind so prefixes embedded
+ * inside ordinary words (risk-, task-, FAKIA, mygithub_pat_, …) never fire. */
+var SECRET_PATTERNS = [
+  { re: /(?<![A-Za-z0-9_-])sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, type: 'openai_key', label: 'OpenAI-style API key (sk-…) — LIVE credential', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])ghp_[A-Za-z0-9]{36,}/g, type: 'github_token', label: 'GitHub personal access token (ghp_…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}/g, type: 'github_token', label: 'GitHub fine-grained PAT (github_pat_…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}/g, type: 'aws_key', label: 'AWS access key ID (AKIA…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}/g, type: 'slack_token', label: 'Slack token (xox…)', sev: 'high', conf: 0.9 },
+  { re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}/g, type: 'google_key', label: 'Google API key (AIza…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])rzp_live_[A-Za-z0-9]{14,}/g, type: 'razorpay_key', label: 'Razorpay LIVE key — real payments credential', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])rzp_test_[A-Za-z0-9]{14,}/g, type: 'razorpay_key', label: 'Razorpay test key', sev: 'high', conf: 0.88 },
+  { re: /(?<![A-Za-z0-9_-])sk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe LIVE secret key', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])pk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe live publishable key', sev: 'high', conf: 0.85 },
+  { re: /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----[\s\S]*?(?:-----END(?: [A-Z0-9]+)* PRIVATE KEY-----|$)/g, type: 'private_key', label: 'PEM private key block', sev: 'critical', conf: 0.99 },
+  { re: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, type: 'jwt', label: 'JWT signed token — can grant access until expiry', sev: 'high', conf: 0.88 }
+];
+var GENERIC_KW = 'password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret|private[_-]?key';
+/* keyword must not start mid-word ("notpassword=") — letters/digits blocked,
+ * but '_' is allowed so real env-var names like DB_PASSWORD still match */
+var GENERIC_RE = new RegExp('(?<![A-Za-z0-9])["\']?(?:' + GENERIC_KW + ')["\']?\\s*[:=]\\s*(["\']?)([^\\s"\',;`]{12,})\\1', 'gi');
+var CONTEXT_KW = ['aadhaar','aadhar','pan','gstin','upi','password','secret','token','api_key','apikey','card','ifsc','mobile','credential','key'];
+var CONTEXT_RE = new RegExp('(?:^|[^a-z0-9_])(' + CONTEXT_KW.join('|') + ')(?![a-z0-9_])', 'i');
+
+var TIER = { aadhaar: 1, card: 2, private_key: 3, pan: 4, aws_key: 5, google_key: 6, openai_key: 7, github_token: 8, razorpay_key: 9, stripe_key: 10, gstin: 11, jwt: 12, upi: 13, slack_token: 14, secret: 15, ifsc: 16, mobile: 17, email: 18 };
+var SEV_WEIGHT = { critical: 25, high: 12, medium: 6, low: 2 };
+var GRADE_CUTS = [[90, 'A'], [75, 'B'], [60, 'C'], [45, 'D'], [25, 'E'], [-1, 'F']];
+
+function pushC(cands, c, i) { c.__i = i; cands.push(c); }
+
+function scan(text) {
+  if (!text || typeof text !== 'string') return [];
+  var cands = [], m, i = 0, m2;
+
+  /* Aadhaar — Verhoeff checksum REQUIRED; checksum-fail 12-digit runs are suppressed */
+  AADHAAR_RE.lastIndex = 0;
+  while ((m = AADHAAR_RE.exec(text))) {
+    var digs = m[0].replace(/ /g, '');
+    if (!isValidAadhaar(digs)) continue;
+    pushC(cands, { type: 'aadhaar', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'critical', confidence: 0.9, valid: true,
+      why: '12-digit Aadhaar (UIDAI) · first digit ' + digs.charAt(0) + ' (2-9) · Verhoeff checksum verified ✓' }, i++);
+  }
+
+  /* GSTIN — before PAN so the embedded PAN is resolved by overlap length anyway */
+  GSTIN_RE.lastIndex = 0;
+  while ((m = GSTIN_RE.exec(text))) {
+    var gp = gstinParts(m[0]);
+    if (!gp) continue;
+    var allOk = gp.stateOk && gp.panOk && gp.checkOk;
+    var why = allOk
+      ? 'GSTIN · state ' + gp.state + ' (' + (gp.stateName || 'code ' + gp.state) + ') · embedded PAN ' + gp.pan + ' → ' + PAN_ENTITY[gp.panEntity] + ' · mod-36 checksum ✓'
+      : 'GSTIN-shaped ID · ' + (!gp.stateOk ? 'unknown state code ' + gp.state + ' · ' : '') + (!gp.panOk ? 'invalid embedded PAN · ' : '') + 'mod-36 checksum ✗ — typo or fake';
+    pushC(cands, { type: 'gstin', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: allOk ? 'high' : 'medium', confidence: allOk ? 0.92 : 0.72, valid: allOk, why: why }, i++);
+  }
+
+  /* PAN — 4th char must be a valid entity type */
+  PAN_RE.lastIndex = 0;
+  while ((m = PAN_RE.exec(text))) {
+    var ent = m[0].charAt(3);
+    if (!Object.prototype.hasOwnProperty.call(PAN_ENTITY, ent)) continue;
+    pushC(cands, { type: 'pan', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'critical', confidence: 0.88, valid: true,
+      why: 'PAN (Income Tax) · 4th char "' + ent + '" = ' + PAN_ENTITY[ent] }, i++);
+  }
+
+  /* IFSC */
+  IFSC_RE.lastIndex = 0;
+  while ((m = IFSC_RE.exec(text))) {
+    pushC(cands, { type: 'ifsc', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'medium', confidence: 0.8, valid: null,
+      why: 'Bank branch identifier (IFSC) · format AAAA0XXXXXX' }, i++);
+  }
+
+  /* UPI VPA — only known PSP/bank handles; plain emails never match */
+  UPI_RE.lastIndex = 0;
+  while ((m = UPI_RE.exec(text))) {
+    pushC(cands, { type: 'upi', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'high', confidence: 0.9, valid: true,
+      why: 'UPI VPA · known PSP/bank handle "@' + m[2] + '" · couples a phone number to a payment identity' }, i++);
+  }
+
+  /* Email */
+  EMAIL_RE.lastIndex = 0;
+  while ((m = EMAIL_RE.exec(text))) {
+    pushC(cands, { type: 'email', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'low', confidence: 0.75, valid: null,
+      why: 'Email address · low risk, but personally identifying under DPDP' }, i++);
+  }
+
+  /* Indian mobile */
+  MOBILE_RE.lastIndex = 0;
+  while ((m = MOBILE_RE.exec(text))) {
+    pushC(cands, { type: 'mobile', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'medium', confidence: 0.78, valid: isValidIndianMobile(m[0]),
+      why: 'Indian mobile · 10 digits, series [6-9]' + (/^\+91|^91/.test(m[0]) ? ' · with +91/91 prefix' : '') }, i++);
+  }
+
+  /* Card — Luhn REQUIRED; RuPay BINs named */
+  CARD_RE.lastIndex = 0;
+  while ((m = CARD_RE.exec(text))) {
+    var cd = m[0].replace(/[ -]/g, '');
+    if (cd.length < 13 || cd.length > 19 || !luhn(cd)) continue;
+    var nets = [];
+    if (RUPAY_BINS.indexOf(cd.slice(0, 2)) !== -1 || cd.slice(0, 3) === '508') nets.push('RuPay');
+    if (/^4/.test(cd)) nets.push('Visa');
+    else if (/^5[1-5]/.test(cd) || /^2[2-7]/.test(cd)) nets.push('Mastercard');
+    else if (/^3[47]/.test(cd)) nets.push('Amex');
+    else if (/^6/.test(cd) && nets.indexOf('RuPay') === -1) nets.push('Discover-class');
+    pushC(cands, { type: 'card', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'critical', confidence: 0.93, valid: true,
+      why: 'Card number, ' + cd.length + ' digits · Luhn checksum ✓' + (nets.indexOf('RuPay') !== -1 ? ' · BIN ' + cd.slice(0, nets[0] === 'RuPay' && cd.charAt(0) === '5' && cd.slice(0, 3) === '508' ? 3 : 2) + ' → RuPay (Indian domestic)' : nets.length ? ' · BIN ' + cd.slice(0, 2) + ' → ' + nets[0] : '') }, i++);
+  }
+
+  /* Known secret prefixes */
+  for (var sp = 0; sp < SECRET_PATTERNS.length; sp++) {
+    var d = SECRET_PATTERNS[sp];
+    d.re.lastIndex = 0;
+    while ((m = d.re.exec(text))) {
+      pushC(cands, { type: d.type, value: m[0], start: m.index, end: m.index + m[0].length,
+        severity: d.sev, confidence: d.conf, valid: null, why: d.label }, i++);
+    }
+  }
+
+  /* Generic high-entropy KEY=VALUE / "password": "…" assignments */
+  GENERIC_RE.lastIndex = 0;
+  while ((m = GENERIC_RE.exec(text))) {
+    var val = m[2];
+    var ent2 = entropy(val);
+    if (val.length < 12 || ent2 < 3.5) continue;
+    var vOff = m[0].lastIndexOf(val);
+    pushC(cands, { type: 'secret', value: val, start: m.index + vOff, end: m.index + vOff + val.length,
+      severity: 'high', confidence: 0.82, valid: null,
+      why: 'Credential assignment (key=value / "key": "…") · Shannon entropy ' + ent2.toFixed(2) + ' ≥ 3.5 → likely a real secret, not a placeholder' }, i++);
+  }
+
+  /* ── overlap resolution: longest / most-specific wins, then sorted by start ── */
+  cands.sort(function (a, b) {
+    return (a.start - b.start) ||
+      ((b.end - b.start) - (a.end - a.start)) ||
+      ((TIER[a.type] || 99) - (TIER[b.type] || 99)) ||
+      (a.__i - b.__i);
+  });
+  var out = [], lastEnd = -1, j;
+  for (j = 0; j < cands.length; j++) {
+    var c = cands[j];
+    if (c.start < lastEnd) continue;              /* shadowed by a longer finding */
+    var around = text.slice(Math.max(0, c.start - 40), c.start) + ' ' + text.slice(c.end, Math.min(text.length, c.end + 40));
+    var kw = CONTEXT_RE.exec(around.toLowerCase());
+    if (kw) {
+      c.confidence = Math.min(1, Math.round((c.confidence + 0.1) * 100) / 100);
+      c.why += ' · keyword "' + kw[1] + '" nearby';
+    }
+    delete c.__i;
+    out.push(c);
+    lastEnd = c.end;
+  }
+  return out;
+}
+
+/* ══════════ redaction ══════════ */
+function redact(text, findings, mode) {
+  if (!text || typeof text !== 'string') return '';
+  if (!findings || !findings.length) return String(text);
+  var sorted = findings.slice().sort(function (a, b) { return a.start - b.start; });
+  var out = String(text), i, f, rep;
+  if (mode === 'token') {
+    var map = {}, counters = {}, key;
+    for (i = 0; i < sorted.length; i++) {
+      f = sorted[i];
+      key = f.type + '|' + f.value;
+      if (!(key in map)) {
+        counters[f.type] = (counters[f.type] || 0) + 1;
+        map[key] = '[' + String(f.type).toUpperCase() + '_' + counters[f.type] + ']';
+      }
+    }
+  }
+  for (i = sorted.length - 1; i >= 0; i--) {
+    f = sorted[i];
+    if (mode === 'remove') rep = '';
+    else if (mode === 'token') rep = map[f.type + '|' + f.value];
+    else {
+      var v = String(f.value);
+      rep = v.length <= 4 ? '•'.repeat(v.length) : '•'.repeat(v.length - 4) + v.slice(-4);
+    }
+    out = out.slice(0, f.start) + rep + out.slice(f.end);
+  }
+  return out;
+}
+
+/* ══════════ score ══════════ */
+function score(findings) {
+  findings = findings || [];
+  var counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  var s = 100, i, f, w;
+  for (i = 0; i < findings.length; i++) {
+    f = findings[i];
+    if (counts[f.severity] !== undefined) counts[f.severity]++;
+    w = SEV_WEIGHT[f.severity] || 0;
+    if (f.valid === false) w = Math.ceil(w / 2);   /* checksum-invalid ⇒ weaker signal */
+    s -= w;
+  }
+  s = Math.max(0, Math.min(100, s));
+  var grade = 'F';
+  for (i = 0; i < GRADE_CUTS.length; i++) {
+    if (s >= GRADE_CUTS[i][0]) { grade = GRADE_CUTS[i][1]; break; }
+  }
+  return { score: s, grade: grade, counts: counts };
+}
+
+/* ══════════ exports ══════════ */
+var LeakLens = {
+  scan: scan,
+  redact: redact,
+  score: score,
+  entropy: entropy,
+  luhn: luhn,
+  luhnCheckDigit: luhnCheckDigit,
+  aadhaarCheckDigit: aadhaarCheckDigit,
+  gstinCheckChar: gstinCheckChar,
+  gstinParts: gstinParts,
+  isValidAadhaar: isValidAadhaar,
+  isValidGSTIN: isValidGSTIN,
+  isValidPAN: isValidPAN,
+  isValidIFSC: isValidIFSC,
+  isValidUPI: isValidUPI,
+  isValidIndianMobile: isValidIndianMobile
+};
+if (typeof module !== 'undefined' && module.exports) module.exports = LeakLens;
+if (typeof globalThis !== 'undefined') globalThis.LeakLens = LeakLens;
+if (typeof window !== 'undefined') window.LeakLens = LeakLens;
+})();
+
+/* ENGINE END */
+</script>
+
+<script>
+/* ───────────────────────── UI (DOM only — not part of the tested engine) ───────────────────────── */
+(function () {
+'use strict';
+
+var $ = function (id) { return document.getElementById(id); };
+var state = { text: '', findings: [], mode: 'mask', lang: 'en', selected: -1, ms: 0 };
+
+var I18N = {
+  en: {
+    heroTitle: 'Find Indian PII & leaked secrets before you paste, push or ship.',
+    heroSub: 'Paste a .env, JSON, log, code or chat export. LeakLens detects Aadhaar, PAN, GSTIN, UPI VPA, cards and API secrets — validates them with real checksums (Verhoeff, Luhn, mod-36), explains every hit, and redacts them instantly.',
+    badgeLocal: '🔒 100% local — nothing leaves your browser',
+    badgeDpdp: '🛡 DPDP Act 2023 aware — minimise before you share',
+    labelEditor: 'Paste / drop text', editorLabel: 'Input text to scan',
+    tabSource: 'SOURCE', tabHighlight: 'HIGHLIGHTED',
+    editorPlaceholder: 'Paste .env / JSON / logs / code / chat here — scanning starts instantly…',
+    dropHint: '💡 Drag & drop a file (or use Load file) — .env / .json / .log / .txt / .js — parsed 100% locally.',
+    btnSample: '⚡ Load sample leak', btnClear: 'Clear', btnFile: '📂 Load file',
+    chars: 'chars', findingsWord: 'findings', ms: 'ms',
+    findingsTitle: 'Findings', emptyFindings: 'No leaks detected. Looks clean.',
+    scoreVerb: 'Safety score — 100 means clean',
+    sev: { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' },
+    validYes: 'checksum ✓', validNo: 'checksum ✗', validNull: 'pattern',
+    redactTitle: 'Redaction studio', modeMask: 'Mask', modeToken: 'Token', modeRemove: 'Remove',
+    redactEmpty: 'Run a scan to generate redacted output.',
+    btnCopyRedacted: '⧉ Copy redacted', btnDownload: '⭳ Download safe file', btnShare: '📣 Copy share-safe report',
+    hlEmpty: 'Load text to see highlighted findings.',
+    footer: 'Synthetic data only · runs fully offline · zero network calls, ever.',
+    toastCopied: 'Copied ✓', toastSaved: 'File saved ✓', toastNoFile: 'No readable file', toastClean: 'Clean — nothing to redact'
+  },
+  hi: {
+    heroTitle: 'पेस्ट, पुश या शिप करने से पहले भारतीय PII और लीक हुए सीक्रेट्स पकड़ें।',
+    heroSub: '.env, JSON, लॉग, कोड या चैट पेस्ट करें। LeakLens आधार, PAN, GSTIN, UPI, कार्ड और API सीक्रेट्स पहचानता है — असली चेकसम (Verhoeff, Luhn, mod-36) से सत्यापित करता है और तुरंत मास्क करता है।',
+    badgeLocal: '🔒 100% लोकल — आपका डेटा ब्राउज़र से बाहर नहीं जाता',
+    badgeDpdp: '🛡 DPDP Act 2023 के अनुसार — शेयर करने से पहले डेटा घटाएँ',
+    labelEditor: 'टेक्स्ट पेस्ट / ड्रॉप करें', editorLabel: 'स्कैन करने के लिए टेक्स्ट',
+    tabSource: 'सोर्स', tabHighlight: 'हाइलाइटेड',
+    editorPlaceholder: 'यहाँ .env / JSON / लॉग / कोड / चैट पेस्ट करें — स्कैन तुरंत शुरू…',
+    dropHint: '💡 फ़ाइल खींचकर छोड़ें (या फ़ाइल खोलें) — .env / .json / .log / .txt / .js — पूरी तरह लोकल।',
+    btnSample: '⚡ सैंपल लीक लोड करें', btnClear: 'साफ़ करें', btnFile: '📂 फ़ाइल खोलें',
+    chars: 'अक्षर', findingsWord: 'नतीजे', ms: 'मि.से.',
+    findingsTitle: 'खोज परिणाम', emptyFindings: 'कोई लीक नहीं मिला। सब साफ़ है।',
+    scoreVerb: 'सुरक्षा स्कोर — 100 का मतलब बिल्कुल साफ़',
+    sev: { critical: 'गंभीर', high: 'उच्च', medium: 'मध्यम', low: 'निम्न' },
+    validYes: 'चेकसम ✓', validNo: 'चेकसम ✗', validNull: 'पैटर्न',
+    redactTitle: 'मास्किंग स्टूडियो', modeMask: 'मास्क', modeToken: 'टोकन', modeRemove: 'हटाएँ',
+    redactEmpty: 'मास्क किया हुआ आउटपुट देखने के लिए स्कैन चलाएँ।',
+    btnCopyRedacted: '⧉ मास्क्ड कॉपी करें', btnDownload: '⭳ सेफ फ़ाइल डाउनलोड करें', btnShare: '📣 शेयर-सेफ रिपोर्ट कॉपी करें',
+    hlEmpty: 'हाइलाइट देखने के लिए टेक्स्ट लोड करें।',
+    footer: 'केवल सिंथेटिक डेटा · पूरी तरह ऑफ़लाइन · कभी नेटवर्क कॉल नहीं।',
+    toastCopied: 'कॉपी हो गया ✓', toastSaved: 'फ़ाइल सेव हुई ✓', toastNoFile: 'पढ़ने योग्य फ़ाइल नहीं', toastClean: 'साफ़ — मास्क करने को कुछ नहीं'
+  }
+};
+
+/* t(): resolves dotted keys (e.g. 'sev.critical') through nested i18n objects so
+ * data-i18n="sev.critical" never renders the raw key name */
+function t(key) {
+  function resolve(obj, k) {
+    var cur = obj, parts = String(k).split('.'), i;
+    for (i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== 'object') return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+  var v = resolve(I18N[state.lang] || I18N.en, key);
+  if (typeof v === 'string') return v;
+  var fb = resolve(I18N.en, key);
+  if (typeof fb === 'string') return fb;
+  return v !== undefined ? v : (fb !== undefined ? fb : key);
+}
+function tSev(k) { var s = t('sev'); return (s && typeof s === 'object' ? s[k] : undefined) || k; }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function maskPreview(v) {
+  v = String(v);
+  if (v.length <= 8) return '•'.repeat(Math.max(4, Math.min(v.length, 8)));
+  return v.slice(0, Math.min(4, v.length - 4)) + '…' + v.slice(-4);
+}
+function toast(msg) {
+  var el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(function () { el.classList.remove('show'); }, 1800);
+}
+function copyText(txt, okMsg) {
+  var done = function () { toast(okMsg || t('toastCopied')); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done, function () { fallbackCopy(txt); done(); });
+  } else { fallbackCopy(txt); done(); }
+}
+function fallbackCopy(txt) {
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) { /* file:// fallback */ }
+  document.body.removeChild(ta);
+}
+
+/* ── scan pipeline ── */
+function debounce(fn, ms) {
+  var h;
+  return function () {
+    var a = arguments, c = this;
+    clearTimeout(h);
+    h = setTimeout(function () { fn.apply(c, a); }, ms);
+  };
+}
+
+function runScan() {
+  var t0 = performance.now();
+  state.text = $('editor').value;
+  try {
+    state.findings = globalThis.LeakLens.scan(state.text);
+  } catch (e) {
+    state.findings = [];
+    if (window.console && console.warn) console.warn('scan error', e);
+  }
+  state.ms = Math.round((performance.now() - t0) * 10) / 10;
+  state.selected = -1;
+  renderAll();
+}
+
+var debouncedScan = debounce(runScan, 180);
+
+/* ── sample (synthetic, checksum-valid values generated at runtime) ── */
+function buildSample() {
+  var L = globalThis.LeakLens;
+  var baseA = '43215678901';
+  var aadhaar = baseA + L.aadhaarCheckDigit(baseA);
+  var baseA2 = '90123456789';
+  var aadhaar2 = baseA2 + L.aadhaarCheckDigit(baseA2);
+  var gstBase = '27ABCPE1234F1Z';
+  var gstin = gstBase + L.gstinCheckChar(gstBase);
+  var cardBase = '607660001234567';
+  var card = cardBase + L.luhnCheckDigit(cardBase);
+  var cc = card.replace(/(\d{4})(?=\d)/g, '$1 ');
+  var ac = aadhaar.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3');
+  return [
+    '# =========================================================',
+    '# payment-service.env  ·  synced 2026-02-14   (FAKE SAMPLE)',
+    '# =========================================================',
+    'NODE_ENV=production',
+    'STRIPE_SECRET=sk_live_9Xk2mQ7vLpR4tW8yZ1cB3',
+    'RAZORPAY_KEY_ID=rzp_live_R4nd0mX9jKq2Bv',
+    'OPENAI_API_KEY=sk-proj-4f9KxLm2NpQ8Rs7TvUw3yZa6bC0dE1f',
+    'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE',
+    'GITHUB_TOKEN=ghp_R4nd0mT0kenX9jKqL3mN7pQ2rS4tU6vW8xY0zAb',
+    'DB_PASSWORD=Tiger!42&Mango#99',
+    '',
+    '--- #payments standup · chat export (oops) ---',
+    'agent : Hi Priya, KYC re-verification pending. Please confirm.',
+    'priya : Sure — Aadhaar ' + ac + ', PAN ABCPE1234F. All mine, right?',
+    'agent : Matching… GSTIN ' + gstin + ' registered in Maharashtra ✓',
+    'priya : UPI? Send refunds to priya.sharma@okhdfcbank. Phone +91 9876543210.',
+    'agent : Saved card on file: ' + cc + '. Branch details, IFSC HDFC0001234.',
+    'priya : Backup email is priya.dev@example.com just in case.',
+    'agent : Hmm, also found a second Aadhaar in onboarding: ' + aadhaar2 + '.',
+    'agent : Session token from logs: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXVpZC0xMDI0In0.dBjftJeZ4CVP_mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+    'agent : Also customer care handle: refunds@upi (this looks risky to share).',
+    '',
+    '# reminder: rotate ALL of the above before an incident does it for you.'
+  ].join('\n');
+}
+
+/* ── renderers ── */
+var SEV_ORDER = ['critical', 'high', 'medium', 'low'];
+var CIRC = 2 * Math.PI * 60;
+
+function renderScore() {
+  var s = globalThis.LeakLens.score(state.findings);
+  $('scoreNum').textContent = s.score;
+  $('scoreNum').style.color = gradeColor(s.grade);
+  $('scoreGrade').textContent = 'GRADE ' + s.grade;
+  var arc = $('scoreArc');
+  arc.style.strokeDashoffset = String(CIRC * (1 - s.score / 100));
+  arc.setAttribute('stroke', gradeColor(s.grade));
+  $('cntCritical').textContent = s.counts.critical;
+  $('cntHigh').textContent = s.counts.high;
+  $('cntMedium').textContent = s.counts.medium;
+  $('cntLow').textContent = s.counts.low;
+  $('stats').innerHTML =
+    '<span><b>' + state.text.length + '</b> ' + esc(t('chars')) + '</span>' +
+    '<span><b>' + state.findings.length + '</b> ' + esc(t('findingsWord')) + '</span>' +
+    '<span><b>' + state.ms.toFixed(1) + '</b> ' + esc(t('ms')) + '</span>';
+}
+function gradeColor(g) {
+  return { A: '#3fd68c', B: '#7ee787', C: '#e7c548', D: '#ffa657', E: '#ff5d6c', F: '#ff5d6c' }[g] || '#7d8da1';
+}
+
+function renderFindings() {
+  var flow = $('findingsFlow');
+  $('findingTotal').textContent = state.findings.length;
+  if (!state.findings.length) {
+    flow.innerHTML = '<div class="empty-box"><span class="big" aria-hidden="true">✓</span>' + esc(t('emptyFindings')) + '</div>';
+    return;
+  }
+  var html = '', k, i;
+  for (k = 0; k < SEV_ORDER.length; k++) {
+    var sev = SEV_ORDER[k];
+    var items = [];
+    for (i = 0; i < state.findings.length; i++) {
+      if (state.findings[i].severity === sev) items.push(state.findings[i]);
+    }
+    if (!items.length) continue;
+    html += '<div class="sev-group sev-' + sev + '"><div class="sev-title">' + esc(tSev(sev)) +
+      ' <span class="n">' + items.length + '</span></div>';
+    for (i = 0; i < state.findings.length; i++) {
+      var f = state.findings[i];
+      if (f.severity !== sev) continue;
+      var vBadge = f.valid === true ? '<span class="pill ok">' + esc(t('validYes')) + '</span>'
+        : f.valid === false ? '<span class="pill bad">' + esc(t('validNo')) + '</span>'
+        : '<span class="pill">' + esc(t('validNull')) + '</span>';
+      html += '<div class="finding sev-' + f.severity + (i === state.selected ? ' sel' : '') +
+        '" data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(f.type + ' finding') + '">' +
+        '<div class="f-head"><span class="f-type">' + esc(f.type.toUpperCase()) + '</span>' +
+        '<span class="f-val">' + esc(maskPreview(f.value)) + '</span>' +
+        '<span class="f-badges">' + vBadge +
+        '<span class="pill conf">' + Math.round(f.confidence * 100) + '%</span></span></div>' +
+        '<div class="f-why">' + esc(f.why) + '</div></div>';
+    }
+    html += '</div>';
+  }
+  flow.innerHTML = html;
+}
+
+function renderHighlight() {
+  var host = $('hlView');
+  if (!state.text) { host.innerHTML = '<span class="empty-box" style="padding:8px">' + esc(t('hlEmpty')) + '</span>'; return; }
+  var html = '', pos = 0, i, fs = state.findings;
+  for (i = 0; i < fs.length; i++) {
+    var f = fs[i];
+    if (f.start > pos) html += esc(state.text.slice(pos, f.start));
+    html += '<mark id="hlmark-' + i + '" class="sev-' + f.severity + (i === state.selected ? ' sel' : '') +
+      '" data-i="' + i + '" title="' + esc(f.type.toUpperCase() + ' · ' + Math.round(f.confidence * 100) + '%') + '">' +
+      esc(state.text.slice(f.start, f.end)) + '</mark>';
+    pos = f.end;
+  }
+  if (pos < state.text.length) html += esc(state.text.slice(pos));
+  host.innerHTML = html;
+}
+
+function renderRedact() {
+  var out = $('redactOut');
+  if (!state.text || !state.findings.length) {
+    out.textContent = t('redactEmpty');
+    return;
+  }
+  try {
+    out.textContent = globalThis.LeakLens.redact(state.text, state.findings, state.mode);
+  } catch (e) {
+    out.textContent = '';
+  }
+}
+
+function renderAll() { renderScore(); renderFindings(); renderHighlight(); renderRedact(); }
+
+function selectFinding(i) {
+  state.selected = i;
+  renderFindings();
+  renderHighlight();
+  showTab('highlight');   /* spec: clicking a finding must reveal the highlighted view */
+  var mk = $('hlmark-' + i);
+  if (mk) {
+    mk.classList.add('flash');
+    mk.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(function () { mk.classList.remove('flash'); }, 1500);
+  }
+}
+
+/* ── share-safe report (NO raw values, not even partial fragments) ── */
+function buildReport() {
+  var L = globalThis.LeakLens;
+  var s = L.score(state.findings);
+  var byType = {};
+  state.findings.forEach(function (f) { byType[f.type] = (byType[f.type] || 0) + 1; });
+  var lines = [
+    'LeakLens — share-safe privacy report', new Date().toISOString().slice(0, 10),
+    'Safety score: ' + s.score + '/100 (grade ' + s.grade + ')',
+    'Critical: ' + s.counts.critical + ' · High: ' + s.counts.high + ' · Medium: ' + s.counts.medium + ' · Low: ' + s.counts.low,
+    'Detected (types, no raw values):'
+  ];
+  Object.keys(byType).forEach(function (tp) {
+    lines.push('  • ' + tp + ' × ' + byType[tp]);
+  });
+  lines.push('Scanned locally in ' + state.ms.toFixed(1) + ' ms. No raw PII/secrets are included in this report.');
+  return lines.join('\n');
+}
+
+/* ── language ── */
+function applyLang() {
+  document.querySelectorAll('[data-i18n]').forEach(function (el) {
+    var key = el.getAttribute('data-i18n');
+    var v = t(key);
+    if (typeof v === 'string') el.textContent = v;
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph')));
+  });
+  document.documentElement.lang = state.lang === 'hi' ? 'hi' : 'en';
+  $('langEn').setAttribute('aria-pressed', String(state.lang === 'en'));
+  $('langHi').setAttribute('aria-pressed', String(state.lang === 'hi'));
+  renderAll();
+}
+
+/* ── file loading ── */
+function readFile(file) {
+  var r = new FileReader();
+  r.onload = function () {
+    $('editor').value = String(r.result || '');
+    runScan();
+    showTab('highlight');
+  };
+  r.onerror = function () { toast(t('toastNoFile')); };
+  r.readAsText(file);
+}
+
+/* ── tabs ── */
+function showTab(which) {
+  var src = which === 'source';
+  $('editor').classList.toggle('hidden', !src);
+  $('hlView').classList.toggle('hidden', src);
+  $('tabSource').setAttribute('aria-selected', String(src));
+  $('tabHighlight').setAttribute('aria-selected', String(!src));
+}
+
+/* ── wire up ── */
+document.addEventListener('DOMContentLoaded', function () {
+  $('editor').addEventListener('input', debouncedScan);
+  $('editor').addEventListener('drop', function (ev) {
+    ev.preventDefault();
+    $('editor').classList.remove('dragover');
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) readFile(ev.dataTransfer.files[0]);
+  });
+  $('editor').addEventListener('dragover', function (ev) { ev.preventDefault(); $('editor').classList.add('dragover'); });
+  $('editor').addEventListener('dragleave', function () { $('editor').classList.remove('dragover'); });
+
+  $('btnSample').addEventListener('click', function () {
+    $('editor').value = buildSample();
+    runScan();
+  });
+  $('btnClear').addEventListener('click', function () {
+    $('editor').value = '';
+    runScan();
+  });
+  $('btnFile').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function (ev) {
+    if (ev.target.files && ev.target.files.length) { readFile(ev.target.files[0]); ev.target.value = ''; }
+  });
+
+  $('tabSource').addEventListener('click', function () { showTab('source'); });
+  $('tabHighlight').addEventListener('click', function () { showTab('highlight'); renderHighlight(); });
+
+  $('findingsFlow').addEventListener('click', function (ev) {
+    var f = ev.target.closest('.finding');
+    if (f) selectFinding(+f.getAttribute('data-i'));
+  });
+  $('findingsFlow').addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var f = ev.target.closest('.finding');
+    if (f) { ev.preventDefault(); selectFinding(+f.getAttribute('data-i')); }
+  });
+  $('hlView').addEventListener('click', function (ev) {
+    var mk = ev.target.closest('mark');
+    if (mk) selectFinding(+mk.getAttribute('data-i'));
+  });
+
+  function setMode(mode) {
+    state.mode = mode;
+    $('modeMask').setAttribute('aria-pressed', String(mode === 'mask'));
+    $('modeToken').setAttribute('aria-pressed', String(mode === 'token'));
+    $('modeRemove').setAttribute('aria-pressed', String(mode === 'remove'));
+    renderRedact();
+  }
+  $('modeMask').addEventListener('click', function () { setMode('mask'); });
+  $('modeToken').addEventListener('click', function () { setMode('token'); });
+  $('modeRemove').addEventListener('click', function () { setMode('remove'); });
+
+  $('btnCopyRedacted').addEventListener('click', function () {
+    if (!state.findings.length) { toast(t('toastClean')); return; }
+    copyText($('redactOut').textContent);
+  });
+  $('btnDownload').addEventListener('click', function () {
+    if (!state.findings.length) { toast(t('toastClean')); return; }
+    var isEnv = /^[A-Z0-9_]+=/m.test(state.text);
+    var blob = new Blob([$('redactOut').textContent], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = isEnv ? '.env.example' : 'leaklens-redacted.txt';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 250);
+    toast(t('toastSaved'));
+  });
+  $('btnShare').addEventListener('click', function () { copyText(buildReport(), t('toastCopied')); });
+
+  $('langEn').addEventListener('click', function () { state.lang = 'en'; applyLang(); });
+  $('langHi').addEventListener('click', function () { state.lang = 'hi'; applyLang(); });
+  try {
+    var saved = localStorage.getItem('leaklens.lang');
+    if (saved === 'hi') { state.lang = 'hi'; }
+  } catch (e) { /* file:// storage may be blocked */ }
+
+  /* boot: empty scan for the clean state */
+  applyLang();
+  runScan();
+});
+})();
+</script>
+</body>
+</html>
