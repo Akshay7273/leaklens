@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>LeakLens — India's PII &amp; secret firewall, in your browser</title>
-<meta name="description" content="Find Indian PII (Aadhaar, PAN, GSTIN, UPI, cards) and leaked API secrets with real checksum validation. 100% local — nothing leaves your browser.">
+<meta name="description" content="Find Indian PII (Aadhaar, PAN, GSTIN, UPI, cards) and leaked API secrets with checksum or format validation where applicable. Local browser processing.">
 <style>
   :root {
     --bg: #070b11;
@@ -65,7 +65,7 @@
   .badge.alt { background: rgba(139,124,246,.09); border-color: rgba(139,124,246,.4); color:#c4bcff; }
 
   /* ── panels ── */
-  .panel { background: var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .panel { position:relative; background: var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .panel-head { display:flex; align-items:center; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); background: var(--panel2); font-weight:700; font-size:12.5px; letter-spacing:.8px; text-transform:uppercase; color:#9fb2c8; flex-wrap:wrap; }
   .panel-head .dot { width:8px; height:8px; border-radius:50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
   .panel-head .spacer { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
@@ -85,7 +85,7 @@
 
   /* editor */
   .editor-zone { position: relative; }
-  .editor-zone.dragover::after { content:"⬇ drop to scan"; position:absolute; inset:0; display:grid; place-items:center; background:rgba(52,211,200,.08); border:2px dashed var(--accent); border-radius:10px; color:var(--accent); font-weight:700; z-index:5; pointer-events:none; }
+  .panel.dragover::after { content:"⬇ drop to scan"; position:absolute; inset:0; display:grid; place-items:center; background:rgba(52,211,200,.08); border:2px dashed var(--accent); border-radius:10px; color:var(--accent); font-weight:700; z-index:5; pointer-events:none; }
   textarea#editor { width:100%; min-height:250px; background: var(--bg2); color: var(--text); border:1px solid var(--line2); border-radius:10px; padding:12px 14px; font: 12.5px/1.55 var(--mono); resize:vertical; }
   textarea#editor:focus { outline:none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(52,211,200,.15); }
   .drop-hint { color: var(--dim); font-size:11.5px; margin-top:8px; }
@@ -200,7 +200,7 @@
   </header>
 
   <section class="hero">
-    <h1 data-i18n="heroTitle">Find Indian PII &amp; leaked secrets <span class="glow">before you paste, push or ship.</span></h1>
+    <h1><span data-i18n="heroTitlePrefix">Find Indian PII &amp; leaked secrets</span> <span class="glow" data-i18n="heroTitleGlow">before you paste, push or ship.</span></h1>
     <p class="sub" data-i18n="heroSub">Paste a .env, JSON, log, code or chat export. LeakLens detects Aadhaar, PAN, GSTIN, UPI VPA, cards and API secrets — validates them with real checksums (Verhoeff, Luhn, mod-36), explains every hit, and redacts them instantly.</p>
     <div class="badges">
       <span class="badge" data-i18n="badgeLocal">🔒 100% local — nothing leaves your browser</span>
@@ -369,7 +369,13 @@ function isValidIFSC(s) {
 
 /* ══════════ GSTIN ══════════ */
 var GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-var GST_STATES = { '01':'Jammu & Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','19':'West Bengal','21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','26':'Dadra & Nagar Haveli','27':'Maharashtra','29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman & Nicobar','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh' };
+var GST_STATES = {
+  '01':'Jammu & Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar',
+  '11':'Sikkim','12':'Arunachal Pradesh','13':'Nagaland','14':'Manipur','15':'Mizoram','16':'Tripura','17':'Meghalaya','18':'Assam','19':'West Bengal','20':'Jharkhand',
+  '21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','25':'Daman & Diu','26':'Dadra & Nagar Haveli and Daman & Diu','27':'Maharashtra','28':'Andhra Pradesh (pre-bifurcation)',
+  '29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman & Nicobar Islands','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh',
+  '97':'Other Territory','99':'Other Country / Centre Jurisdiction (special code)'
+};
 function gstinCheckChar(base14) {
   var sum = 0, i, v, p;
   for (i = 0; i < 14; i++) {
@@ -383,10 +389,10 @@ function gstinCheckChar(base14) {
 function gstinParts(s) {
   s = String(s || '').trim().toUpperCase();
   if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s)) return null;
-  var state = s.slice(0, 2), n = parseInt(state, 10);
+  var state = s.slice(0, 2);
   return {
     state: state,
-    stateOk: n >= 1 && n <= 38,
+    stateOk: Object.prototype.hasOwnProperty.call(GST_STATES, state) && state !== '99',
     stateName: GST_STATES[state] || null,
     pan: s.slice(2, 12),
     panEntity: s.charAt(5),
@@ -400,7 +406,7 @@ function isValidGSTIN(s) {
 }
 
 /* ══════════ UPI / mobile / email ══════════ */
-var UPI_HANDLES = ['okhdfcbank','hdfcbank','okicici','icici','oksbi','sbi','okaxis','axisbank','okbizaxis','paytm','ybl','apl','ibl','upi','bhim','airtel','jio','jupiteraxis','indus','idfcbank','idbibank','federal','cnrb','pnb','rbl','aubank','barodapay','kbl','fbl','kvb'];
+var UPI_HANDLES = ['okhdfcbank','hdfcbank','okicici','icici','oksbi','sbi','okaxis','axisbank','okbizaxis','paytm','ybl','apl','ibl','upi','bhim','airtel','jio','jupiteraxis','indus','idfcbank','idbibank','federal','cnrb','pnb','rbl','aubank','barodapay','kbl','fbl','kvb','axl','ptyes','ptaxis','pthdfc','ptsbi','kotak','waaxis','wahdfcbank','waicici','wasbi','valid'];
 function isValidUPI(s) {
   s = String(s || '').trim();
   var at = s.indexOf('@');
@@ -429,40 +435,64 @@ function entropy(s) {
 }
 
 /* ══════════ detectors ══════════ */
-var GSTIN_RE = /\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/g;
-var PAN_RE = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g;
-var IFSC_RE = /\b[A-Z]{4}0[A-Z0-9]{6}\b/g;
+var GSTIN_RE = /\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/gi;
+var PAN_RE = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/gi;
+var IFSC_RE = /\b[A-Z]{4}0[A-Z0-9]{6}\b/gi;
 var UPI_RE = new RegExp('(?<![\\w.@])([A-Za-z0-9](?:[A-Za-z0-9._-]{0,30}[A-Za-z0-9])?)@(' + UPI_HANDLES.join('|') + ')(?![\\w.-])', 'gi');
 var EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}/g;
+var CONNECTION_RE = /(?<![A-Za-z0-9])(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'<>]+/gi;
 var MOBILE_RE = /(?<![\d+])(?:(?:\+91|91|0)[\s-]?)?(?:[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})(?!\d)/g;
-var AADHAAR_RE = /(?<!\d)(?:\d{4} ?\d{4} ?\d{4}|\d{12})(?!\d)/g;
+var AADHAAR_RE = /(?<!\d)\d{4}(?:[ \t\u00A0-]?\d{4}){2}(?!\d)/g;
 var CARD_RE = /(?<![\w-])(?:\d[ -]?){12,18}\d(?![\w-])/g;
 var RUPAY_BINS = ['60', '65', '81', '82', '508'];
+function cardNetwork(d) {
+  var len = d.length, first4 = Number(d.slice(0, 4)), first6 = Number(d.slice(0, 6));
+  if ((/^6011/.test(d) || /^64[4-9]/.test(d) || (first6 >= 622126 && first6 <= 622925)) && (len === 16 || len === 19)) return 'Discover';
+  if (d.slice(0, 2) === '65' && (len === 16 || len === 19)) return 'RuPay / Discover';
+  if ((RUPAY_BINS.indexOf(d.slice(0, 2)) !== -1 || d.slice(0, 3) === '508') && (len === 16 || len === 19)) return 'RuPay';
+  if (d.charAt(0) === '4' && [13, 16, 19].indexOf(len) !== -1) return 'Visa';
+  if ((/^5[1-5]/.test(d) || (first4 >= 2221 && first4 <= 2720)) && len === 16) return 'Mastercard';
+  if (/^3[47]/.test(d) && len === 15) return 'Amex';
+  return null;
+}
+function isUnixMsTimestamp(d) {
+  var n = Number(d);
+  return d.length === 13 && n >= 946684800000 && n <= 4102444800000;
+}
 
 /* NOTE: every known-prefix pattern starts with a lookbehind so prefixes embedded
  * inside ordinary words (risk-, task-, FAKIA, mygithub_pat_, …) never fire. */
+var PEM_HEADER_RE = /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----/g;
 var SECRET_PATTERNS = [
   { re: /(?<![A-Za-z0-9_-])sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, type: 'openai_key', label: 'OpenAI-style API key (sk-…) — LIVE credential', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])ghp_[A-Za-z0-9]{36,}/g, type: 'github_token', label: 'GitHub personal access token (ghp_…)', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}/g, type: 'github_token', label: 'GitHub fine-grained PAT (github_pat_…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])ghs_[0-9]+_[A-Za-z0-9._-]{20,}/g, type: 'github_token', label: 'GitHub App installation token (ghs_APPID_JWT)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])gh(?:o|u|s|r)_[A-Za-z0-9]{36,}/g, type: 'github_token', label: 'GitHub OAuth / app token (gho_/ghu_/ghs_/ghr_…)', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}/g, type: 'aws_key', label: 'AWS access key ID (AKIA…)', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])ASIA[0-9A-Z]{16}/g, type: 'aws_key', label: 'AWS temporary access key ID (ASIA…)', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}/g, type: 'slack_token', label: 'Slack token (xox…)', sev: 'high', conf: 0.9 },
   { re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}/g, type: 'google_key', label: 'Google API key (AIza…)', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])rzp_live_[A-Za-z0-9]{14,}/g, type: 'razorpay_key', label: 'Razorpay LIVE key — real payments credential', sev: 'critical', conf: 0.95 },
   { re: /(?<![A-Za-z0-9_-])rzp_test_[A-Za-z0-9]{14,}/g, type: 'razorpay_key', label: 'Razorpay test key', sev: 'high', conf: 0.88 },
   { re: /(?<![A-Za-z0-9_-])sk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe LIVE secret key', sev: 'critical', conf: 0.95 },
-  { re: /(?<![A-Za-z0-9_-])pk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe live publishable key', sev: 'high', conf: 0.85 },
-  { re: /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----[\s\S]*?(?:-----END(?: [A-Z0-9]+)* PRIVATE KEY-----|$)/g, type: 'private_key', label: 'PEM private key block', sev: 'critical', conf: 0.99 },
+  { re: /(?<![A-Za-z0-9_-])sk_test_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe TEST secret key', sev: 'high', conf: 0.9 },
+  { re: /(?<![A-Za-z0-9_-])rk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe LIVE restricted key', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])rk_test_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe TEST restricted key', sev: 'high', conf: 0.9 },
+  { re: /(?<![A-Za-z0-9_-])whsec_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe webhook signing secret', sev: 'critical', conf: 0.95 },
+  { re: /(?<![A-Za-z0-9_-])pk_live_[A-Za-z0-9]{16,}/g, type: 'stripe_key', label: 'Stripe live publishable key (public, not a secret)', sev: 'low', conf: 0.55 },
+  { re: /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----[ \t]*\r?\n(?:(?!(?:sk_live_|sk_test_|rk_live_|rk_test_|whsec_|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|AKIA|ASIA|AIza|rzp_(?:live|test)_|xox[baprs]-|eyJ))[A-Za-z0-9+/=]{1,76}[ \t]*(?:\r?\n|$))+(?:-----END(?: [A-Z0-9]+)* PRIVATE KEY-----)?/g, type: 'private_key', label: 'PEM private key block', sev: 'critical', conf: 0.99 },
   { re: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, type: 'jwt', label: 'JWT signed token — can grant access until expiry', sev: 'high', conf: 0.88 }
 ];
-var GENERIC_KW = 'password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret|private[_-]?key';
+var GENERIC_KW = 'password|passwd|pwd|secret[_-]?key|encryption[_-]?key|signing[_-]?key|secret|token|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret|private[_-]?key';
 /* keyword must not start mid-word ("notpassword=") — letters/digits blocked,
  * but '_' is allowed so real env-var names like DB_PASSWORD still match */
-var GENERIC_RE = new RegExp('(?<![A-Za-z0-9])["\']?(?:' + GENERIC_KW + ')["\']?\\s*[:=]\\s*(["\']?)([^\\s"\',;`]{12,})\\1', 'gi');
+var GENERIC_RE = new RegExp("(?<![A-Za-z0-9])[\"']?(?:" + GENERIC_KW + ")[\"']?\\s*[:=]\\s*(?:\"([^\"\\r\\n]{12,})\"|'([^'\\r\\n]{12,})'|([^\\s,;`]{12,}))", 'gi');
+var BEARER_RE = /\bAuthorization\s*:\s*Bearer\s+([A-Za-z0-9._~+\/-]+=*)/gi;
 var CONTEXT_KW = ['aadhaar','aadhar','pan','gstin','upi','password','secret','token','api_key','apikey','card','ifsc','mobile','credential','key'];
 var CONTEXT_RE = new RegExp('(?:^|[^a-z0-9_])(' + CONTEXT_KW.join('|') + ')(?![a-z0-9_])', 'i');
 
-var TIER = { aadhaar: 1, card: 2, private_key: 3, pan: 4, aws_key: 5, google_key: 6, openai_key: 7, github_token: 8, razorpay_key: 9, stripe_key: 10, gstin: 11, jwt: 12, upi: 13, slack_token: 14, secret: 15, ifsc: 16, mobile: 17, email: 18 };
+var TIER = { connection_string: 0, aadhaar: 1, card: 2, private_key: 3, pan: 4, aws_key: 5, google_key: 6, openai_key: 7, github_token: 8, razorpay_key: 9, stripe_key: 10, gstin: 11, jwt: 12, bearer_token: 13, upi: 14, slack_token: 15, secret: 16, ifsc: 17, mobile: 18, email: 19 };
 var SEV_WEIGHT = { critical: 25, high: 12, medium: 6, low: 2 };
 var GRADE_CUTS = [[90, 'A'], [75, 'B'], [60, 'C'], [45, 'D'], [25, 'E'], [-1, 'F']];
 
@@ -475,10 +505,11 @@ function scan(text) {
   /* Aadhaar — Verhoeff checksum REQUIRED; checksum-fail 12-digit runs are suppressed */
   AADHAAR_RE.lastIndex = 0;
   while ((m = AADHAAR_RE.exec(text))) {
-    var digs = m[0].replace(/ /g, '');
+    var digs = m[0].replace(/[\s\u00A0-]/g, '');
+    if (/^91[6-9]\d{9}$/.test(digs)) continue;
     if (!isValidAadhaar(digs)) continue;
     pushC(cands, { type: 'aadhaar', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'critical', confidence: 0.9, valid: true,
+      severity: 'critical', confidence: 0.9, valid: true, validation: 'checksum',
       why: '12-digit Aadhaar (UIDAI) · first digit ' + digs.charAt(0) + ' (2-9) · Verhoeff checksum verified ✓' }, i++);
   }
 
@@ -488,20 +519,25 @@ function scan(text) {
     var gp = gstinParts(m[0]);
     if (!gp) continue;
     var allOk = gp.stateOk && gp.panOk && gp.checkOk;
+    var whyParts = [];
+    if (!gp.stateOk) whyParts.push(gp.state === '99' ? 'special code 99 (not a standard Indian State/UT)' : 'unrecognised state code ' + gp.state);
+    if (!gp.panOk) whyParts.push('invalid embedded PAN entity type');
+    if (!gp.checkOk) whyParts.push('mod-36 checksum ✗');
     var why = allOk
-      ? 'GSTIN · state ' + gp.state + ' (' + (gp.stateName || 'code ' + gp.state) + ') · embedded PAN ' + gp.pan + ' → ' + PAN_ENTITY[gp.panEntity] + ' · mod-36 checksum ✓'
-      : 'GSTIN-shaped ID · ' + (!gp.stateOk ? 'unknown state code ' + gp.state + ' · ' : '') + (!gp.panOk ? 'invalid embedded PAN · ' : '') + 'mod-36 checksum ✗ — typo or fake';
+      ? 'GSTIN · state ' + gp.state + ' (' + (gp.stateName || 'code ' + gp.state) + ') · entity type ' + PAN_ENTITY[gp.panEntity] + ' · mod-36 checksum ✓'
+      : 'GSTIN-shaped ID · ' + (whyParts.length ? whyParts.join(' · ') : 'validation failed');
     pushC(cands, { type: 'gstin', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: allOk ? 'high' : 'medium', confidence: allOk ? 0.92 : 0.72, valid: allOk, why: why }, i++);
+      severity: allOk ? 'high' : 'medium', confidence: allOk ? 0.92 : 0.72, valid: allOk,
+      validation: allOk || !gp.checkOk ? 'checksum' : 'format', why: why }, i++);
   }
 
   /* PAN — 4th char must be a valid entity type */
   PAN_RE.lastIndex = 0;
   while ((m = PAN_RE.exec(text))) {
-    var ent = m[0].charAt(3);
+    var ent = m[0].charAt(3).toUpperCase();
     if (!Object.prototype.hasOwnProperty.call(PAN_ENTITY, ent)) continue;
     pushC(cands, { type: 'pan', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'critical', confidence: 0.88, valid: true,
+      severity: 'critical', confidence: 0.88, valid: true, validation: 'format',
       why: 'PAN (Income Tax) · 4th char "' + ent + '" = ' + PAN_ENTITY[ent] }, i++);
   }
 
@@ -509,7 +545,7 @@ function scan(text) {
   IFSC_RE.lastIndex = 0;
   while ((m = IFSC_RE.exec(text))) {
     pushC(cands, { type: 'ifsc', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'medium', confidence: 0.8, valid: null,
+      severity: 'medium', confidence: 0.8, valid: isValidIFSC(m[0]), validation: 'format',
       why: 'Bank branch identifier (IFSC) · format AAAA0XXXXXX' }, i++);
   }
 
@@ -517,40 +553,28 @@ function scan(text) {
   UPI_RE.lastIndex = 0;
   while ((m = UPI_RE.exec(text))) {
     pushC(cands, { type: 'upi', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'high', confidence: 0.9, valid: true,
+      severity: 'high', confidence: 0.9, valid: true, validation: 'format',
       why: 'UPI VPA · known PSP/bank handle "@' + m[2] + '" · couples a phone number to a payment identity' }, i++);
-  }
-
-  /* Email */
-  EMAIL_RE.lastIndex = 0;
-  while ((m = EMAIL_RE.exec(text))) {
-    pushC(cands, { type: 'email', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'low', confidence: 0.75, valid: null,
-      why: 'Email address · low risk, but personally identifying under DPDP' }, i++);
   }
 
   /* Indian mobile */
   MOBILE_RE.lastIndex = 0;
   while ((m = MOBILE_RE.exec(text))) {
     pushC(cands, { type: 'mobile', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'medium', confidence: 0.78, valid: isValidIndianMobile(m[0]),
+      severity: 'medium', confidence: 0.78, valid: isValidIndianMobile(m[0]), validation: 'format',
       why: 'Indian mobile · 10 digits, series [6-9]' + (/^\+91|^91/.test(m[0]) ? ' · with +91/91 prefix' : '') }, i++);
   }
 
-  /* Card — Luhn REQUIRED; RuPay BINs named */
+  /* Card — network IIN/length plus Luhn; reject timestamp-like and repeated-digit runs. */
   CARD_RE.lastIndex = 0;
   while ((m = CARD_RE.exec(text))) {
     var cd = m[0].replace(/[ -]/g, '');
-    if (cd.length < 13 || cd.length > 19 || !luhn(cd)) continue;
-    var nets = [];
-    if (RUPAY_BINS.indexOf(cd.slice(0, 2)) !== -1 || cd.slice(0, 3) === '508') nets.push('RuPay');
-    if (/^4/.test(cd)) nets.push('Visa');
-    else if (/^5[1-5]/.test(cd) || /^2[2-7]/.test(cd)) nets.push('Mastercard');
-    else if (/^3[47]/.test(cd)) nets.push('Amex');
-    else if (/^6/.test(cd) && nets.indexOf('RuPay') === -1) nets.push('Discover-class');
+    if (cd.length < 13 || cd.length > 19 || /^(\d)\1+$/.test(cd) || isUnixMsTimestamp(cd) || !luhn(cd)) continue;
+    var net = cardNetwork(cd);
+    if (!net) continue;
     pushC(cands, { type: 'card', value: m[0], start: m.index, end: m.index + m[0].length,
-      severity: 'critical', confidence: 0.93, valid: true,
-      why: 'Card number, ' + cd.length + ' digits · Luhn checksum ✓' + (nets.indexOf('RuPay') !== -1 ? ' · BIN ' + cd.slice(0, nets[0] === 'RuPay' && cd.charAt(0) === '5' && cd.slice(0, 3) === '508' ? 3 : 2) + ' → RuPay (Indian domestic)' : nets.length ? ' · BIN ' + cd.slice(0, 2) + ' → ' + nets[0] : '') }, i++);
+      severity: 'critical', confidence: 0.93, valid: true, validation: 'checksum',
+      why: 'Card number, ' + cd.length + ' digits · Luhn checksum ✓ · IIN → ' + net }, i++);
   }
 
   /* Known secret prefixes */
@@ -563,16 +587,64 @@ function scan(text) {
     }
   }
 
-  /* Generic high-entropy KEY=VALUE / "password": "…" assignments */
+  /* Header-only PEM fallback: detect a header anywhere, but never absorb trailing prose.
+   * Complete or body-bearing PEM matches above take precedence and remain one full finding. */
+  PEM_HEADER_RE.lastIndex = 0;
+  while ((m = PEM_HEADER_RE.exec(text))) {
+    var pemHeaderStart = m.index, pemHeaderEnd = m.index + m[0].length, pemCovered = false;
+    for (var pi = 0; pi < cands.length; pi++) {
+      if (cands[pi].type === 'private_key' && pemHeaderStart >= cands[pi].start && pemHeaderEnd <= cands[pi].end) {
+        pemCovered = true;
+        break;
+      }
+    }
+    if (!pemCovered) {
+      pushC(cands, { type: 'private_key', value: m[0], start: pemHeaderStart, end: pemHeaderEnd,
+        severity: 'critical', confidence: 0.99, valid: null,
+        why: 'PEM private key header detected; body or END marker not available' }, i++);
+    }
+  }
+
+  /* Authorization Bearer tokens, including JWT-shaped and opaque tokens. */
+  BEARER_RE.lastIndex = 0;
+  while ((m = BEARER_RE.exec(text))) {
+    var bearer = m[1];
+    var bearerOff = m[0].lastIndexOf(bearer);
+    pushC(cands, { type: 'bearer_token', value: bearer, start: m.index + bearerOff, end: m.index + bearerOff + bearer.length,
+      severity: 'high', confidence: 0.92, valid: null, why: 'Authorization Bearer credential' }, i++);
+  }
+
+  /* Generic high-entropy KEY=VALUE / quoted assignments; quoted values retain spaces and commas. */
   GENERIC_RE.lastIndex = 0;
   while ((m = GENERIC_RE.exec(text))) {
-    var val = m[2];
+    var val = m[1] || m[2] || m[3];
+    if (!val) continue;
     var ent2 = entropy(val);
     if (val.length < 12 || ent2 < 3.5) continue;
     var vOff = m[0].lastIndexOf(val);
     pushC(cands, { type: 'secret', value: val, start: m.index + vOff, end: m.index + vOff + val.length,
-      severity: 'high', confidence: 0.82, valid: null,
-      why: 'Credential assignment (key=value / "key": "…") · Shannon entropy ' + ent2.toFixed(2) + ' ≥ 3.5 → likely a real secret, not a placeholder' }, i++);
+      severity: 'high', confidence: 0.82, valid: null, why: 'Credential assignment · Shannon entropy ' + ent2.toFixed(2) + ' ≥ 3.5' }, i++);
+  }
+
+  /* Database / service connection strings include embedded usernames and passwords. */
+  CONNECTION_RE.lastIndex = 0;
+  while ((m = CONNECTION_RE.exec(text))) {
+    pushC(cands, { type: 'connection_string', value: m[0], start: m.index, end: m.index + m[0].length,
+      severity: 'critical', confidence: 0.96, valid: null, why: 'Database/service connection string may contain embedded credentials' }, i++);
+  }
+
+  /* Email is lowest priority and is skipped if any sensitive finding overlaps it. */
+  EMAIL_RE.lastIndex = 0;
+  while ((m = EMAIL_RE.exec(text))) {
+    var emailStart = m.index, emailEnd = m.index + m[0].length, overlapsSensitive = false, ei;
+    for (ei = 0; ei < cands.length; ei++) {
+      if (cands[ei].type !== 'email' && emailStart < cands[ei].end && emailEnd > cands[ei].start) {
+        overlapsSensitive = true;
+        break;
+      }
+    }
+    if (!overlapsSensitive) pushC(cands, { type: 'email', value: m[0], start: emailStart, end: emailEnd,
+      severity: 'low', confidence: 0.75, valid: null, why: 'Email address · low risk, but personally identifying under DPDP' }, i++);
   }
 
   /* ── overlap resolution: longest / most-specific wins, then sorted by start ── */
@@ -622,7 +694,11 @@ function redact(text, findings, mode) {
     else if (mode === 'token') rep = map[f.type + '|' + f.value];
     else {
       var v = String(f.value);
-      rep = v.length <= 4 ? '•'.repeat(v.length) : '•'.repeat(v.length - 4) + v.slice(-4);
+      if (f.type === 'aadhaar' || f.type === 'card' || f.type === 'mobile') {
+        rep = v.length > 4 ? '•'.repeat(v.length - 4) + v.slice(-4) : '•'.repeat(v.length);
+      } else {
+        rep = '•'.repeat(v.length);
+      }
     }
     out = out.slice(0, f.start) + rep + out.slice(f.end);
   }
@@ -681,52 +757,58 @@ if (typeof window !== 'undefined') window.LeakLens = LeakLens;
 'use strict';
 
 var $ = function (id) { return document.getElementById(id); };
-var state = { text: '', findings: [], mode: 'mask', lang: 'en', selected: -1, ms: 0 };
+var state = { text: '', findings: [], mode: 'mask', lang: 'en', selected: -1, ms: 0, scanError: null, inputError: null };
 
 var I18N = {
   en: {
-    heroTitle: 'Find Indian PII & leaked secrets before you paste, push or ship.',
-    heroSub: 'Paste a .env, JSON, log, code or chat export. LeakLens detects Aadhaar, PAN, GSTIN, UPI VPA, cards and API secrets — validates them with real checksums (Verhoeff, Luhn, mod-36), explains every hit, and redacts them instantly.',
+    heroTitlePrefix: 'Find Indian PII & leaked secrets', heroTitleGlow: 'before you paste, push or ship.',
+    heroSub: 'Paste a .env, JSON, log, code or chat export. LeakLens detects Aadhaar, PAN, GSTIN, UPI VPA, cards and API secrets — validates checksums where applicable (Verhoeff, Luhn, mod-36), uses format checks for other identifiers, explains hits, and redacts them locally.',
     badgeLocal: '🔒 100% local — nothing leaves your browser',
-    badgeDpdp: '🛡 DPDP Act 2023 aware — minimise before you share',
+    badgeDpdp: '🛡 Privacy-first — minimise before you share',
     labelEditor: 'Paste / drop text', editorLabel: 'Input text to scan',
     tabSource: 'SOURCE', tabHighlight: 'HIGHLIGHTED',
     editorPlaceholder: 'Paste .env / JSON / logs / code / chat here — scanning starts instantly…',
     dropHint: '💡 Drag & drop a file (or use Load file) — .env / .json / .log / .txt / .js — parsed 100% locally.',
     btnSample: '⚡ Load sample leak', btnClear: 'Clear', btnFile: '📂 Load file',
     chars: 'chars', findingsWord: 'findings', ms: 'ms',
-    findingsTitle: 'Findings', emptyFindings: 'No leaks detected. Looks clean.',
-    scoreVerb: 'Safety score — 100 means clean',
+    findingsTitle: 'Findings', emptyFindings: 'No supported patterns detected. This is not proof the text is safe.',
+    scoreVerb: 'Risk score — no supported patterns detected is not proof of safety',
     sev: { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' },
-    validYes: 'checksum ✓', validNo: 'checksum ✗', validNull: 'pattern',
+    checksumYes: 'checksum ✓', checksumNo: 'checksum ✗', formatYes: 'format ✓', formatNo: 'format ✗', validNull: 'pattern',
     redactTitle: 'Redaction studio', modeMask: 'Mask', modeToken: 'Token', modeRemove: 'Remove',
     redactEmpty: 'Run a scan to generate redacted output.',
-    btnCopyRedacted: '⧉ Copy redacted', btnDownload: '⭳ Download safe file', btnShare: '📣 Copy share-safe report',
+    btnCopyRedacted: '⧉ Copy redacted', btnDownload: '⭳ Download redacted output', btnShare: '📣 Copy share-safe report',
     hlEmpty: 'Load text to see highlighted findings.',
-    footer: 'Synthetic data only · runs fully offline · zero network calls, ever.',
-    toastCopied: 'Copied ✓', toastSaved: 'File saved ✓', toastNoFile: 'No readable file', toastClean: 'Clean — nothing to redact'
+    footer: 'Sample data is synthetic · your input stays in this browser · no network calls.',
+    toastCopied: 'Copied ✓', toastSaved: 'File saved ✓', toastNoFile: 'No readable file', toastClean: 'No supported findings to redact',
+    scanError: 'Scan failed — no safety result is available.', scanBlocked: 'Output blocked because the scan did not complete.',
+    toastScanError: 'Scan failed — output blocked', fileLoading: 'File is being read; output is blocked until scanning completes.',
+    fileTooLarge: 'File selection exceeds the 2 MB limit.', fileBinary: 'Binary or unsupported-encoding file rejected'
   },
   hi: {
-    heroTitle: 'पेस्ट, पुश या शिप करने से पहले भारतीय PII और लीक हुए सीक्रेट्स पकड़ें।',
-    heroSub: '.env, JSON, लॉग, कोड या चैट पेस्ट करें। LeakLens आधार, PAN, GSTIN, UPI, कार्ड और API सीक्रेट्स पहचानता है — असली चेकसम (Verhoeff, Luhn, mod-36) से सत्यापित करता है और तुरंत मास्क करता है।',
+    heroTitlePrefix: 'भारतीय PII और लीक हुए सीक्रेट्स पकड़ें', heroTitleGlow: 'पेस्ट, पुश या शिप करने से पहले।',
+    heroSub: '.env, JSON, लॉग, कोड या चैट पेस्ट करें। LeakLens आधार, PAN, GSTIN, UPI, कार्ड और API सीक्रेट्स पहचानता है — जहाँ लागू हो वहाँ चेकसम (Verhoeff, Luhn, mod-36) और अन्य IDs पर फ़ॉर्मेट जाँच करता है।',
     badgeLocal: '🔒 100% लोकल — आपका डेटा ब्राउज़र से बाहर नहीं जाता',
-    badgeDpdp: '🛡 DPDP Act 2023 के अनुसार — शेयर करने से पहले डेटा घटाएँ',
+    badgeDpdp: '🛡 प्राइवेसी-फर्स्ट — शेयर करने से पहले डेटा घटाएँ',
     labelEditor: 'टेक्स्ट पेस्ट / ड्रॉप करें', editorLabel: 'स्कैन करने के लिए टेक्स्ट',
     tabSource: 'सोर्स', tabHighlight: 'हाइलाइटेड',
     editorPlaceholder: 'यहाँ .env / JSON / लॉग / कोड / चैट पेस्ट करें — स्कैन तुरंत शुरू…',
     dropHint: '💡 फ़ाइल खींचकर छोड़ें (या फ़ाइल खोलें) — .env / .json / .log / .txt / .js — पूरी तरह लोकल।',
     btnSample: '⚡ सैंपल लीक लोड करें', btnClear: 'साफ़ करें', btnFile: '📂 फ़ाइल खोलें',
     chars: 'अक्षर', findingsWord: 'नतीजे', ms: 'मि.से.',
-    findingsTitle: 'खोज परिणाम', emptyFindings: 'कोई लीक नहीं मिला। सब साफ़ है।',
-    scoreVerb: 'सुरक्षा स्कोर — 100 का मतलब बिल्कुल साफ़',
+    findingsTitle: 'खोज परिणाम', emptyFindings: 'कोई समर्थित पैटर्न नहीं मिला। इसका अर्थ यह नहीं कि टेक्स्ट पूरी तरह सुरक्षित है।',
+    scoreVerb: 'जोखिम स्कोर — कोई पैटर्न न मिलना सुरक्षा का प्रमाण नहीं है',
     sev: { critical: 'गंभीर', high: 'उच्च', medium: 'मध्यम', low: 'निम्न' },
-    validYes: 'चेकसम ✓', validNo: 'चेकसम ✗', validNull: 'पैटर्न',
+    checksumYes: 'चेकसम ✓', checksumNo: 'चेकसम ✗', formatYes: 'फ़ॉर्मेट ✓', formatNo: 'फ़ॉर्मेट ✗', validNull: 'पैटर्न',
     redactTitle: 'मास्किंग स्टूडियो', modeMask: 'मास्क', modeToken: 'टोकन', modeRemove: 'हटाएँ',
     redactEmpty: 'मास्क किया हुआ आउटपुट देखने के लिए स्कैन चलाएँ।',
-    btnCopyRedacted: '⧉ मास्क्ड कॉपी करें', btnDownload: '⭳ सेफ फ़ाइल डाउनलोड करें', btnShare: '📣 शेयर-सेफ रिपोर्ट कॉपी करें',
+    btnCopyRedacted: '⧉ मास्क्ड कॉपी करें', btnDownload: '⭳ मास्क्ड आउटपुट डाउनलोड करें', btnShare: '📣 शेयर-सेफ रिपोर्ट कॉपी करें',
     hlEmpty: 'हाइलाइट देखने के लिए टेक्स्ट लोड करें।',
-    footer: 'केवल सिंथेटिक डेटा · पूरी तरह ऑफ़लाइन · कभी नेटवर्क कॉल नहीं।',
-    toastCopied: 'कॉपी हो गया ✓', toastSaved: 'फ़ाइल सेव हुई ✓', toastNoFile: 'पढ़ने योग्य फ़ाइल नहीं', toastClean: 'साफ़ — मास्क करने को कुछ नहीं'
+    footer: 'सैंपल डेटा काल्पनिक है · आपका इनपुट इसी ब्राउज़र में रहता है · कोई नेटवर्क कॉल नहीं।',
+    toastCopied: 'कॉपी हो गया ✓', toastSaved: 'फ़ाइल सेव हुई ✓', toastNoFile: 'पढ़ने योग्य फ़ाइल नहीं', toastClean: 'मास्क करने योग्य कोई समर्थित नतीजा नहीं',
+    scanError: 'स्कैन विफल — सुरक्षा परिणाम उपलब्ध नहीं है।', scanBlocked: 'स्कैन पूरा नहीं हुआ, इसलिए आउटपुट रोका गया।',
+    toastScanError: 'स्कैन विफल — आउटपुट रोका गया', fileLoading: 'फ़ाइल पढ़ी जा रही है; स्कैन पूरा होने तक आउटपुट रोका गया है।',
+    fileTooLarge: 'चुनी गई फ़ाइलों का कुल आकार 2 MB सीमा से अधिक है।', fileBinary: 'बाइनरी या असमर्थित एन्कोडिंग वाली फ़ाइल अस्वीकार की गई'
   }
 };
 
@@ -749,10 +831,12 @@ function t(key) {
 }
 function tSev(k) { var s = t('sev'); return (s && typeof s === 'object' ? s[k] : undefined) || k; }
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-function maskPreview(v) {
+function maskPreview(v, type) {
   v = String(v);
-  if (v.length <= 8) return '•'.repeat(Math.max(4, Math.min(v.length, 8)));
-  return v.slice(0, Math.min(4, v.length - 4)) + '…' + v.slice(-4);
+  if (type === 'aadhaar' || type === 'card' || type === 'mobile') {
+    return v.length > 4 ? '•'.repeat(v.length - 4) + v.slice(-4) : '•'.repeat(v.length);
+  }
+  return '•'.repeat(v.length);
 }
 function toast(msg) {
   var el = $('toast');
@@ -788,18 +872,40 @@ function debounce(fn, ms) {
 function runScan() {
   var t0 = performance.now();
   state.text = $('editor').value;
+  state.selected = -1;
+  if (state.inputError) {
+    state.findings = [];
+    state.scanError = state.inputError;
+    state.ms = Math.round((performance.now() - t0) * 10) / 10;
+    renderAll();
+    return false;
+  }
+  state.scanError = null;
   try {
     state.findings = globalThis.LeakLens.scan(state.text);
   } catch (e) {
     state.findings = [];
+    state.scanError = t('scanError');
     if (window.console && console.warn) console.warn('scan error', e);
   }
   state.ms = Math.round((performance.now() - t0) * 10) / 10;
-  state.selected = -1;
   renderAll();
+  return !state.scanError;
 }
 
 var debouncedScan = debounce(runScan, 180);
+
+function freshRedactedOutput() {
+  runScan();
+  if (state.scanError) { toast(t('toastScanError')); return null; }
+  if (!state.findings.length) { toast(t('toastClean')); return null; }
+  return $('redactOut').textContent;
+}
+function freshShareReport() {
+  runScan();
+  if (state.scanError) { toast(t('toastScanError')); return null; }
+  return buildReport();
+}
 
 /* ── sample (synthetic, checksum-valid values generated at runtime) ── */
 function buildSample() {
@@ -846,6 +952,21 @@ var SEV_ORDER = ['critical', 'high', 'medium', 'low'];
 var CIRC = 2 * Math.PI * 60;
 
 function renderScore() {
+  if (state.scanError) {
+    $('scoreNum').textContent = 'ERR';
+    $('scoreNum').style.color = '#ff5d6c';
+    $('scoreGrade').textContent = 'SCAN ERROR';
+    $('scoreVerb').textContent = state.scanError;
+    var errArc = $('scoreArc');
+    errArc.style.strokeDashoffset = String(CIRC);
+    errArc.setAttribute('stroke', '#ff5d6c');
+    $('cntCritical').textContent = '—';
+    $('cntHigh').textContent = '—';
+    $('cntMedium').textContent = '—';
+    $('cntLow').textContent = '—';
+    $('stats').innerHTML = '<span>' + state.text.length + ' ' + esc(t('chars')) + '</span><span>SCAN ERROR</span>';
+    return;
+  }
   var s = globalThis.LeakLens.score(state.findings);
   $('scoreNum').textContent = s.score;
   $('scoreNum').style.color = gradeColor(s.grade);
@@ -868,7 +989,11 @@ function gradeColor(g) {
 
 function renderFindings() {
   var flow = $('findingsFlow');
-  $('findingTotal').textContent = state.findings.length;
+  $('findingTotal').textContent = state.scanError ? '!' : state.findings.length;
+  if (state.scanError) {
+    flow.innerHTML = '<div class="empty-box"><span class="big" aria-hidden="true">!</span>' + esc(t('scanBlocked')) + '<p>' + esc(state.scanError) + '</p></div>';
+    return;
+  }
   if (!state.findings.length) {
     flow.innerHTML = '<div class="empty-box"><span class="big" aria-hidden="true">✓</span>' + esc(t('emptyFindings')) + '</div>';
     return;
@@ -886,13 +1011,14 @@ function renderFindings() {
     for (i = 0; i < state.findings.length; i++) {
       var f = state.findings[i];
       if (f.severity !== sev) continue;
-      var vBadge = f.valid === true ? '<span class="pill ok">' + esc(t('validYes')) + '</span>'
-        : f.valid === false ? '<span class="pill bad">' + esc(t('validNo')) + '</span>'
+      var validationKind = f.validation || (['aadhaar','gstin','card'].indexOf(f.type) !== -1 ? 'checksum' : 'format');
+      var vBadge = f.valid === true ? '<span class="pill ok">' + esc(t(validationKind === 'checksum' ? 'checksumYes' : 'formatYes')) + '</span>'
+        : f.valid === false ? '<span class="pill bad">' + esc(t(validationKind === 'checksum' ? 'checksumNo' : 'formatNo')) + '</span>'
         : '<span class="pill">' + esc(t('validNull')) + '</span>';
       html += '<div class="finding sev-' + f.severity + (i === state.selected ? ' sel' : '') +
         '" data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(f.type + ' finding') + '">' +
         '<div class="f-head"><span class="f-type">' + esc(f.type.toUpperCase()) + '</span>' +
-        '<span class="f-val">' + esc(maskPreview(f.value)) + '</span>' +
+        '<span class="f-val">' + esc(maskPreview(f.value, f.type)) + '</span>' +
         '<span class="f-badges">' + vBadge +
         '<span class="pill conf">' + Math.round(f.confidence * 100) + '%</span></span></div>' +
         '<div class="f-why">' + esc(f.why) + '</div></div>';
@@ -904,22 +1030,26 @@ function renderFindings() {
 
 function renderHighlight() {
   var host = $('hlView');
+  if (state.scanError) { host.textContent = t('scanBlocked') + ' ' + state.scanError; return; }
   if (!state.text) { host.innerHTML = '<span class="empty-box" style="padding:8px">' + esc(t('hlEmpty')) + '</span>'; return; }
+  /* Keep the highlighted pane useful without re-exposing detected raw values. */
+  var safeText = globalThis.LeakLens.redact(state.text, state.findings, 'mask');
   var html = '', pos = 0, i, fs = state.findings;
   for (i = 0; i < fs.length; i++) {
     var f = fs[i];
-    if (f.start > pos) html += esc(state.text.slice(pos, f.start));
+    if (f.start > pos) html += esc(safeText.slice(pos, f.start));
     html += '<mark id="hlmark-' + i + '" class="sev-' + f.severity + (i === state.selected ? ' sel' : '') +
       '" data-i="' + i + '" title="' + esc(f.type.toUpperCase() + ' · ' + Math.round(f.confidence * 100) + '%') + '">' +
-      esc(state.text.slice(f.start, f.end)) + '</mark>';
+      esc(safeText.slice(f.start, f.end)) + '</mark>';
     pos = f.end;
   }
-  if (pos < state.text.length) html += esc(state.text.slice(pos));
+  if (pos < safeText.length) html += esc(safeText.slice(pos));
   host.innerHTML = html;
 }
 
 function renderRedact() {
   var out = $('redactOut');
+  if (state.scanError) { out.textContent = t('scanBlocked') + ' ' + state.scanError; return; }
   if (!state.text || !state.findings.length) {
     out.textContent = t('redactEmpty');
     return;
@@ -948,6 +1078,7 @@ function selectFinding(i) {
 
 /* ── share-safe report (NO raw values, not even partial fragments) ── */
 function buildReport() {
+  if (state.scanError) throw new Error(t('scanBlocked'));
   var L = globalThis.LeakLens;
   var s = L.score(state.findings);
   var byType = {};
@@ -981,16 +1112,53 @@ function applyLang() {
   renderAll();
 }
 
-/* ── file loading ── */
-function readFile(file) {
-  var r = new FileReader();
-  r.onload = function () {
-    $('editor').value = String(r.result || '');
-    runScan();
-    showTab('highlight');
-  };
-  r.onerror = function () { toast(t('toastNoFile')); };
-  r.readAsText(file);
+/* ── file loading: 2 MB total, reject binary, concatenate every selected file ── */
+var MAX_FILE_BYTES = 2 * 1024 * 1024;
+function setInputError(message) {
+  state.inputError = message;
+  state.scanError = message;
+  state.text = '';
+  state.findings = [];
+  state.ms = 0;
+  state.selected = -1;
+  $('editor').value = '';
+  renderAll();
+  toast(message);
+}
+function isBinaryText(text) {
+  if (text.indexOf('\u0000') !== -1 || text.indexOf('\uFFFD') !== -1) return true;
+  var controls = text.match(/[\u0001-\u0008\u000B\u000C\u000E-\u001F]/g);
+  return !!controls && controls.length > Math.max(4, text.length * 0.01);
+}
+function readFile(files) {
+  var list = Array.prototype.slice.call(files || []), total = 0, i = 0, contents = [];
+  if (!list.length) return;
+  for (var n = 0; n < list.length; n++) total += Number(list[n].size) || 0;
+  if (total > MAX_FILE_BYTES) { setInputError(t('fileTooLarge')); return; }
+  state.inputError = t('fileLoading');
+  state.scanError = state.inputError;
+  state.text = '';
+  state.findings = [];
+  renderAll();
+  function readNext() {
+    if (i >= list.length) {
+      state.inputError = null;
+      $('editor').value = contents.join('\n\n');
+      runScan();
+      if (!state.scanError) showTab('highlight');
+      return;
+    }
+    var file = list[i++], r = new FileReader();
+    r.onload = function () {
+      var content = String(r.result || '');
+      if (isBinaryText(content)) { setInputError(t('fileBinary') + ': ' + String(file.name || 'unnamed')); return; }
+      contents.push('===== FILE: ' + String(file.name || 'unnamed').replace(/[\r\n]/g, '_') + ' =====\n' + content);
+      readNext();
+    };
+    r.onerror = function () { setInputError(t('toastNoFile') + ': ' + String(file.name || 'unnamed')); };
+    r.readAsText(file);
+  }
+  readNext();
 }
 
 /* ── tabs ── */
@@ -1004,26 +1172,36 @@ function showTab(which) {
 
 /* ── wire up ── */
 document.addEventListener('DOMContentLoaded', function () {
-  $('editor').addEventListener('input', debouncedScan);
-  $('editor').addEventListener('drop', function (ev) {
+  $('editor').addEventListener('input', function () { state.inputError = null; debouncedScan(); });
+  var dropZone = $('editorPanel');
+  dropZone.addEventListener('drop', function (ev) {
     ev.preventDefault();
-    $('editor').classList.remove('dragover');
-    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) readFile(ev.dataTransfer.files[0]);
+    ev.stopPropagation();
+    dropZone.classList.remove('dragover');
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) readFile(ev.dataTransfer.files);
   });
-  $('editor').addEventListener('dragover', function (ev) { ev.preventDefault(); $('editor').classList.add('dragover'); });
-  $('editor').addEventListener('dragleave', function () { $('editor').classList.remove('dragover'); });
+  dropZone.addEventListener('dragover', function (ev) {
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+    dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', function (ev) {
+    if (!ev.relatedTarget || !dropZone.contains(ev.relatedTarget)) dropZone.classList.remove('dragover');
+  });
 
   $('btnSample').addEventListener('click', function () {
+    state.inputError = null;
     $('editor').value = buildSample();
     runScan();
   });
   $('btnClear').addEventListener('click', function () {
+    state.inputError = null;
     $('editor').value = '';
     runScan();
   });
   $('btnFile').addEventListener('click', function () { $('fileInput').click(); });
   $('fileInput').addEventListener('change', function (ev) {
-    if (ev.target.files && ev.target.files.length) { readFile(ev.target.files[0]); ev.target.value = ''; }
+    if (ev.target.files && ev.target.files.length) { readFile(ev.target.files); ev.target.value = ''; }
   });
 
   $('tabSource').addEventListener('click', function () { showTab('source'); });
@@ -1055,13 +1233,15 @@ document.addEventListener('DOMContentLoaded', function () {
   $('modeRemove').addEventListener('click', function () { setMode('remove'); });
 
   $('btnCopyRedacted').addEventListener('click', function () {
-    if (!state.findings.length) { toast(t('toastClean')); return; }
-    copyText($('redactOut').textContent);
+    var output = freshRedactedOutput();
+    if (output === null) return;
+    copyText(output);
   });
   $('btnDownload').addEventListener('click', function () {
-    if (!state.findings.length) { toast(t('toastClean')); return; }
+    var output = freshRedactedOutput();
+    if (output === null) return;
     var isEnv = /^[A-Z0-9_]+=/m.test(state.text);
-    var blob = new Blob([$('redactOut').textContent], { type: 'text/plain;charset=utf-8' });
+    var blob = new Blob([output], { type: 'text/plain;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = isEnv ? '.env.example' : 'leaklens-redacted.txt';
@@ -1070,7 +1250,11 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 250);
     toast(t('toastSaved'));
   });
-  $('btnShare').addEventListener('click', function () { copyText(buildReport(), t('toastCopied')); });
+  $('btnShare').addEventListener('click', function () {
+    var report = freshShareReport();
+    if (report === null) return;
+    copyText(report, t('toastCopied'));
+  });
 
   $('langEn').addEventListener('click', function () { state.lang = 'en'; applyLang(); });
   $('langHi').addEventListener('click', function () { state.lang = 'hi'; applyLang(); });
