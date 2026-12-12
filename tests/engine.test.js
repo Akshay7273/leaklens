@@ -174,12 +174,12 @@ t('checksum-fail GSTIN is reported valid=false at medium severity with explainin
   eq(hits[0].severity, 'medium');
   ok(/checksum ✗|FAILED/i.test(hits[0].why), 'why explains the checksum failure');
 });
-t('unknown state code 99 → valid=false, medium', () => {
+t('special GSTIN code 99 is not a standard Indian State/UT → valid=false, medium', () => {
   const hits = findAll('gstin ' + GSTIN_BADSTATE, 'gstin');
   eq(hits.length, 1);
   eq(hits[0].valid, false);
   eq(hits[0].severity, 'medium');
-  ok(/state/i.test(hits[0].why));
+  ok(/special code 99|state/i.test(hits[0].why));
 });
 t('isValidGSTIN agrees with report validity on valid/bad/bad-state fixtures', () => {
   eq(LeakLens.isValidGSTIN(GSTIN_OK), true);
@@ -202,10 +202,11 @@ t('valid IFSC reported at medium severity', () => {
   eq(hits[0].value, IFSC);
 });
 t('shape violations are not reported', () => {
-  eq(has('ifsc hdfc0001234 lower', 'ifsc'), false, 'lowercase rejected');
+  eq(has('ifsc hdfc0001234 lower', 'ifsc'), true, 'lowercase normalised and detected');
   eq(has('ifsc HDFC10001234', 'ifsc'), false, '5th char must be 0');
   eq(has('ifsc HDFC000123X9', 'ifsc'), false, 'length violation');
   eq(LeakLens.isValidIFSC(IFSC), true);
+  eq(LeakLens.isValidIFSC('hdfc0001234'), true);
 });
 
 /* ══════════════════════ UPI / email / mobile ══════════════════════ */
@@ -267,6 +268,13 @@ t('Luhn-pass 16-digit card is critical with valid=true', () => {
 });
 t('Luhn fail 16-digit number is NOT reported', () => {
   eq(findAll('card ' + CARD_LUHN_BAD + ' end', 'card').length, 0);
+});
+t('IIN and network length rules identify Discover and reject timestamps / repeated digits', () => {
+  const discover = findAll('6011111111111117', 'card');
+  eq(discover.length, 1);
+  ok(/Discover/.test(discover[0].why));
+  eq(findAll('1700000000000', 'card').length, 0, '13-digit Unix-ms timestamp rejected');
+  eq(findAll('0000000000000', 'card').length, 0, 'all-identical digits rejected');
 });
 t('RuPay BIN 60 (60xx) is named in why', () => {
   const hits = findAll('card ' + RUPAY, 'card');
@@ -340,13 +348,13 @@ t('rzp_live_ Razorpay key critical; rzp_test_ high', () => {
   eq(testKey.length, 1);
   eq(testKey[0].severity, 'high');
 });
-t('sk_live_ Stripe key critical; pk_live_ high', () => {
+t('sk_live_ Stripe key critical; pk_live_ publishable key low', () => {
   const sk = LeakLens.scan('STRIPE_SECRET=sk_live_9Xk2mQ7vLpR4tW8yZ1cB3').filter(f => f.type === 'stripe_key');
   eq(sk.length, 1);
   eq(sk[0].severity, 'critical');
   const pk = LeakLens.scan('pk_live_9Xk2mQ7vLpR4tW8yZ1cB3').filter(f => f.type === 'stripe_key');
   eq(pk.length, 1);
-  eq(pk[0].severity, 'high');
+  eq(pk[0].severity, 'low');
 });
 t('PEM private key header is critical', () => {
   const hits = LeakLens.scan('-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----');
@@ -681,8 +689,8 @@ const docStub = {
 };
 t('shipped UI script evaluates under a DOM stub and exposes internals', () => {
   const patched = uiSrc.replace(/\}\)\(\);\s*$/,
-    'globalThis.__LL_UI__ = { state: state, t: t, tSev: tSev, maskPreview: maskPreview, buildReport: buildReport, selectFinding: selectFinding, showTab: showTab, I18N: I18N };})();');
-  new Function('document', 'navigator', 'localStorage', 'window', patched)(docStub, {}, undefined, undefined);
+    'globalThis.__LL_UI__ = { state: state, t: t, tSev: tSev, maskPreview: maskPreview, buildReport: buildReport, selectFinding: selectFinding, showTab: showTab, runScan: runScan, freshRedactedOutput: freshRedactedOutput, freshShareReport: freshShareReport, renderAll: renderAll, I18N: I18N };})();');
+  new Function('document', 'navigator', 'localStorage', 'window', patched)(docStub, {}, undefined, {});
   UI = globalThis.__LL_UI__;
   ok(UI && typeof UI.selectFinding === 'function' && typeof UI.t === 'function', 'hook exported');
 });
@@ -696,7 +704,8 @@ t('(audit #3) clicking a finding switches the editor to the HIGHLIGHTED tab', ()
   eq(els['tabHighlight'].getAttribute('aria-selected'), 'true', 'HIGHLIGHTED tab selected');
   eq(els['tabSource'].getAttribute('aria-selected'), 'false', 'SOURCE tab deselected');
   ok(/<mark[\s>]/.test(els['hlView'].innerHTML), 'highlighted text rendered with <mark>');
-  ok(els['hlView'].innerHTML.indexOf(AADHAAR_OK1) !== -1, 'the finding value is visible in the highlighted view');
+  ok(els['hlView'].innerHTML.indexOf(AADHAAR_OK1) === -1, 'raw Aadhaar is not exposed in the highlighted view');
+  ok(els['hlView'].innerHTML.indexOf('4321') === -1 && els['hlView'].innerHTML.indexOf('9019') !== -1, 'highlight shows last four only');
 });
 t('(audit #4) share-safe report contains type counts but NO raw or partial values', () => {
   const text = 'AADHAAR=' + AADHAAR_OK1 + '\nOPENAI_API_KEY=sk-proj-4f9KxLm2NpQ8Rs7TvUw3yZa6bC0dE1f';
@@ -735,6 +744,136 @@ t('every data-i18n key in the HTML resolves for both languages (no raw keys rend
     }
   }
   UI.state.lang = 'en';
+});
+
+/* ══════════════════════ P0 cross-audit regressions ══════════════════════ */
+section_('P0 regression fixes — GSTIN privacy, PEM boundaries, secrets, fail-closed, masking');
+t('GSTIN explanation never prints its embedded PAN value', () => {
+  const hits = findAll('GSTIN ' + GSTIN_OK, 'gstin');
+  eq(hits.length, 1);
+  ok(hits[0].why.indexOf(PAN_P) === -1, 'raw embedded PAN must not appear in why');
+  ok(/entity type Individual/.test(hits[0].why), 'entity type remains explainable');
+});
+t('unterminated PEM stops before a following Stripe secret; both are redacted', () => {
+  const stripe = 'sk_live_1234567890123456';
+  const text = '-----BEGIN RSA PRIVATE KEY-----\nMIIsecrettruncated9999\n' + stripe;
+  const hits = LeakLens.scan(text);
+  eq(findAll(text, 'private_key').length, 1);
+  eq(findAll(text, 'stripe_key').length, 1);
+  eq(findAll(text, 'stripe_key')[0].value, stripe);
+  const out = LeakLens.redact(text, hits, 'remove');
+  ok(out.indexOf('MIIsecrettruncated9999') === -1, 'unterminated PEM body removed');
+  ok(out.indexOf(stripe) === -1, 'following Stripe key removed');
+});
+t('mid-line header-only PEM is detected without swallowing trailing prose or a following Stripe key', () => {
+  const header = '-----BEGIN PRIVATE KEY-----';
+  const stripe = 'sk_live_9Xk2mQ7vLpR4tW8yZ1cB3';
+  const text = '# block ' + header + ' commits\nSTRIPE=' + stripe;
+  const hits = LeakLens.scan(text);
+  const pemHits = hits.filter(f => f.type === 'private_key');
+  const stripeHits = hits.filter(f => f.type === 'stripe_key');
+
+  eq(pemHits.length, 1, 'one header-only private_key finding');
+  eq(pemHits[0].value, header, 'private_key finding covers only the header');
+  eq(pemHits[0].start, text.indexOf(header));
+  eq(pemHits[0].end, text.indexOf(header) + header.length);
+  eq(stripeHits.length, 1, 'following Stripe key remains independently detected');
+  eq(stripeHits[0].value, stripe);
+
+  const out = LeakLens.redact(text, hits, 'remove');
+  ok(out.indexOf(header) === -1, 'header removed');
+  ok(out.indexOf(stripe) === -1, 'Stripe key removed');
+  ok(out.indexOf('# block') !== -1, 'leading surrounding text retained');
+  ok(out.indexOf('commits') !== -1, 'trailing same-line prose retained');
+});
+t('complete PEM block still includes END line and is fully redacted', () => {
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234567890abcdefghijklmnopqrstuvwxyzABCDEFGH\nZZZZsecretkeymaterial9999999999999999999999999999999999999999\n-----END RSA PRIVATE KEY-----';
+  const hits = LeakLens.scan(pem);
+  eq(hits.length, 1);
+  ok(hits[0].value.indexOf('-----END RSA PRIVATE KEY-----') !== -1);
+  const out = LeakLens.redact(pem, hits, 'mask');
+  ok(out.indexOf('MIIEowIBAAKCAQEA') === -1 && out.indexOf('secretkeymaterial') === -1 && out.indexOf('-----END') === -1);
+});
+t('missing AWS/GitHub/Stripe secret prefixes are detected at the intended severity', () => {
+  const gh = '123456789012345678901234567890123456';
+  const cases = [
+    ['ASIA1234567890ABCDEF', 'aws_key', 'critical'],
+    ['gho_' + gh, 'github_token', 'critical'],
+    ['ghu_' + gh, 'github_token', 'critical'],
+    ['ghs_' + gh, 'github_token', 'critical'],
+    ['ghs_12345678_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhcHAifQ.signaturevalue1234567890', 'github_token', 'critical'],
+    ['ghr_' + gh, 'github_token', 'critical'],
+    ['sk_test_1234567890123456', 'stripe_key', 'high'],
+    ['rk_live_1234567890123456', 'stripe_key', 'critical'],
+    ['rk_test_1234567890123456', 'stripe_key', 'high'],
+    ['whsec_12345678901234567890123456789012', 'stripe_key', 'critical'],
+    ['pk_live_1234567890123456', 'stripe_key', 'low']
+  ];
+  for (const [value, type, severity] of cases) {
+    const hit = LeakLens.scan(value).find(f => f.type === type);
+    ok(hit, 'missing detector for ' + value.slice(0, 12));
+    eq(hit.severity, severity, 'severity for ' + value.slice(0, 12));
+    eq(hit.value, value, 'full prefix/value captured');
+  }
+});
+t('mask mode keeps only last four for Aadhaar/card/mobile and fully masks secrets/JWT/passwords', () => {
+  const stripe = 'sk_live_1234567890123456';
+  const password = 'Abcdefgh123456789!';
+  const text = 'A=' + AADHAAR_OK1 + '|C=' + VISA_LUHN_OK + '|M=9876543210|K=' + stripe + '|J=' + JWT + '|PASSWORD="' + password + '"';
+  const hits = LeakLens.scan(text);
+  ok(hits.some(f => f.type === 'aadhaar'));
+  ok(hits.some(f => f.type === 'card'));
+  ok(hits.some(f => f.type === 'mobile'));
+  ok(hits.some(f => f.type === 'stripe_key'));
+  ok(hits.some(f => f.type === 'jwt'));
+  ok(hits.some(f => f.type === 'secret'));
+  const expected = 'A=' + '•'.repeat(8) + '9019' + '|C=' + '•'.repeat(12) + '1111' + '|M=' + '•'.repeat(6) + '3210' +
+    '|K=' + '•'.repeat(stripe.length) + '|J=' + '•'.repeat(JWT.length) + '|PASSWORD="' + '•'.repeat(password.length) + '"';
+  eq(LeakLens.redact(text, hits, 'mask'), expected);
+  eq(UI.maskPreview(AADHAAR_OK1, 'aadhaar'), '•'.repeat(8) + '9019');
+  eq(UI.maskPreview(VISA_LUHN_OK, 'card'), '•'.repeat(12) + '1111');
+  eq(UI.maskPreview('9876543210', 'mobile'), '•'.repeat(6) + '3210');
+  eq(UI.maskPreview(stripe, 'stripe_key'), '•'.repeat(stripe.length));
+});
+t('UI scan errors fail closed and block redacted output and share reports', () => {
+  const originalScan = globalThis.LeakLens.scan;
+  try {
+    globalThis.LeakLens.scan = function () { throw new Error('forced scan failure'); };
+    UI.state.inputError = null;
+    els.editor.value = 'sk_live_1234567890123456';
+    eq(UI.runScan(), false);
+    eq(els.scoreNum.textContent, 'ERR');
+    eq(els.scoreGrade.textContent, 'SCAN ERROR');
+    ok(/Output blocked/.test(els.findingsFlow.innerHTML));
+    ok(/Output blocked/.test(els.redactOut.textContent));
+    ok(/Output blocked/.test(els.hlView.textContent), 'highlighted pane does not reveal raw input after scan failure');
+    eq(UI.freshRedactedOutput(), null);
+    eq(UI.freshShareReport(), null);
+    let reportBlocked = false;
+    try { UI.buildReport(); } catch (e) { reportBlocked = true; }
+    eq(reportBlocked, true, 'buildReport refuses a failed scan');
+  } finally {
+    globalThis.LeakLens.scan = originalScan;
+    UI.state.scanError = null;
+    UI.state.inputError = null;
+  }
+});
+t('copy/download/share preparation synchronously rescans current editor text, not stale findings', () => {
+  const stripe = 'sk_live_1234567890123456';
+  UI.state.scanError = null;
+  UI.state.inputError = null;
+  UI.state.findings = [];
+  UI.state.text = 'old clean text';
+  els.editor.value = 'STRIPE_SECRET=' + stripe;
+  const redacted = UI.freshRedactedOutput();
+  ok(redacted && redacted.indexOf(stripe) === -1, 'fresh redacted output removes newly pasted secret');
+  eq(UI.state.findings[0].type, 'stripe_key');
+  els.editor.value = 'Authorization: Bearer opaqueToken_12345678901234567890';
+  const report = UI.freshShareReport();
+  ok(/bearer_token/i.test(report), 'share report reflects the current editor');
+  ok(report.indexOf('opaqueToken_12345678901234567890') === -1, 'share report contains no token value');
+  ok(/freshRedactedOutput\(\)/.test(uiSrc), 'copy/download path uses fresh redacted output helper');
+  ok(/freshShareReport\(\)/.test(uiSrc), 'share path uses fresh report helper');
 });
 
 /* ── report ── */
